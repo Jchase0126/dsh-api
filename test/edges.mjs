@@ -116,6 +116,7 @@ function routesFor(worldParts, overrides = {}) {
       return count;
     },
     probe: overrides.probe ?? (async () => ({ probed: [], failing: 0 })),
+    siteStore: overrides.siteStore,
     recentStreams: () => [],
     logger: { info() {}, warn() {} },
     version: "test",
@@ -766,6 +767,46 @@ group("[34] 修复过的坑：复用来的令牌不能当成「插件自己建�
   const removed = await call("/api/dshapi/key/delete", { method: "POST", body: {} });
   equal("删除按钮拒绝操作非自建令牌", removed.status, 400);
   equal("站点上的令牌还在", parts.fake.tokens.length, 1);
+}
+
+group("[35] 修复过的坑：站点地址能在面板里改（不必编辑 YAML）");
+{
+  const parts = await world();
+  const calls = [];
+  const store = {
+    apiBase: () => store.value ?? "",
+    value: "",
+    async setApiBase(next) { store.value = next; calls.push(next); },
+  };
+  const call = caller(routesFor(parts, { siteStore: store }));
+
+  const saved = await call("/api/dshapi/site/base", { method: "POST", body: { apiBase: "https://relay.example.com/" } });
+  equal("保存成功", saved.status, 200);
+  equal("末尾斜杠被归一化后存下来", store.value, "https://relay.example.com");
+  ok("落库了（面板下次读到的就是它）", store.value === "https://relay.example.com");
+
+  // Plain http to a remote host would put the password on the wire in clear text.
+  const insecure = await call("/api/dshapi/site/base", { method: "POST", body: { apiBase: "http://relay.example.com" } });
+  equal("拒绝非本机的 http", insecure.status, 400);
+  equal("说明为什么", insecure.body.code, "insecure_api_base");
+
+  const garbage = await call("/api/dshapi/site/base", { method: "POST", body: { apiBase: "not a url" } });
+  equal("拒绝看不懂的地址", garbage.status, 400);
+  equal("给的是可读原因", garbage.body.code, "invalid_api_base");
+
+  // Loopback over http is the development case and must stay allowed.
+  const local = await call("/api/dshapi/site/base", { method: "POST", body: { apiBase: "http://127.0.0.1:3000" } });
+  equal("本机 http 允许", local.status, 200);
+
+  // Changing the site must drop what belonged to the previous one.
+  parts.panel.state.visible = ["old-model"];
+  parts.panel.state.contextOverrides = { "old-model": 64000 };
+  const before = parts.fake.tokens.length;
+  const switched = await call("/api/dshapi/site/base", { method: "POST", body: { apiBase: "https://other.example.com" } });
+  equal("标记为已变更", switched.body.data.changed, true);
+  equal("旧站点的模型白名单被清掉", parts.panel.state.visible.length, 0);
+  equal("旧站点的窗口覆盖被清掉", Object.keys(parts.panel.state.contextOverrides).length, 0);
+  ok("站点令牌数量没被这次切换改动", parts.fake.tokens.length === before);
 }
 
 await home.cleanup();

@@ -169,6 +169,11 @@ group("[6] 无障碍约定");
   ok("标签栏有名字", html.includes('aria-label="dsh-api 面板"'));
   ok("搜索框有名字", html.includes('aria-label="搜索模型"'));
   ok("选中的标签页标记 aria-selected", html.includes('aria-selected="true"'));
+  // A tablist without these three is announced as six tabs that control nothing, and Tab
+  // stops on every one of them instead of the arrow keys moving between them.
+  ok("每个标签页有 id 与 aria-controls", html.includes('id="dshapi-tab-models"') && html.includes('aria-controls="dshapi-panel-models"'));
+  ok("面板用 role=tabpanel 并与标签页互相指认", html.includes('role="tabpanel"') && html.includes('aria-labelledby="dshapi-tab-models"'));
+  ok("只有选中的标签页留在 Tab 序列里", html.includes('tabindex="0"') && html.includes('tabindex="-1"'));
 }
 
 group("[7] 注册的槽位");

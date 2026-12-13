@@ -38,7 +38,18 @@ dsh plugin --profile <your-profile> add dsh-apis
 
 To track `main` instead: `add github:pscly/dsh-api`. The settings section is labelled `AI Gateway`.
 
-Then point it at your site in `~/.dsh/profiles/<profile>/cordis.patch.yml`.
+**This plugin signs in; it does not register for you.** New API signups usually require an invite code,
+an email round-trip, or an admin — the plugin cannot guess which, and it will not try to open an account
+with your password. Register on the site first, then come back and sign in. (The same author's
+[dsh-sub2api](https://github.com/pscly/dsh-sub2api) does auto-register, because sub2api ships with open
+registration on by default. The difference is the site's policy, not the plugin's mood.)
+
+Then open Settings → **AI Gateway** → Account and press **Change** on the site row to enter your
+relay address — no file edit and no restart. An unconfigured install asks for it on the sign-in
+screen too.
+
+You can also put it in the profile's `cordis.patch.yml`; both work, and an explicit value in the
+patch wins.
 
 > ⚠️ **Read this first**: a fresh profile ships that file with an empty-array marker, `[]`.
 > **Delete the `[]` line** before adding the entry below — appending after `[]` makes the YAML

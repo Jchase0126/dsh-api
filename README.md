@@ -29,9 +29,17 @@
 dsh plugin --profile <你的 profile> add dsh-apis
 ```
 
+**这里只登录，不替你注册。** New API 的注册通常要邀请码、邮箱验证或管理员开通，插件猜不到，也不会
+拿你的密码去试着开号——没有账号就先去站点注册，再回来登录。（本作者的另一个插件
+[dsh-sub2api](https://github.com/pscly/dsh-sub2api) 会自动注册，那是因为 sub2api 默认开着开放注册；
+两者的差别是站点策略，不是插件脾气。）
+
 想跟着 main 走：`add github:pscly/dsh-api`。插件在设置页里显示为 **AI 网关**。
 
-然后在新 profile 的 `~/.dsh/profiles/<profile>/cordis.patch.yml` 里填站点地址。
+然后打开 设置 → **AI 网关** → 账号页，点「站点」那一行的**修改**，填你的中转站地址即可
+（不用改文件，也不用重启）。没配置时登录页也会直接让你填。
+
+也可以写进 profile 的 `cordis.patch.yml`——两种方式都行，patch 里显式写的优先。
 
 > ⚠️ **先看这一条**：新 profile 的这个文件内容是空数组标记 `[]`。**要先把那一行 `[]` 删掉**，
 > 再写下面的条目——直接把内容追加在 `[]` 后面，YAML 会解析失败，整个 DSH 起不来
