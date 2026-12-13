@@ -1,6 +1,6 @@
 {
   "name": "dsh-apis",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "AI Gateway for DeepSeek Harness (DSH): connect any OpenAI-compatible relay with one site sign-in, get a working token automatically, and keep models, prices, context windows, quota, usage and diagnostics in one console.",
   "type": "module",
   "license": "GPL-3.0-only",

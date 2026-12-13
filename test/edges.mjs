@@ -835,4 +835,57 @@ group("[36] 修复过的坑：忘记密码 / 注册要给出可点的出口");
 }
 
 await home.cleanup();
+group("[14] 忘记密码走路由：不泄露账号，三种失败各说各的");
+{
+  const parts = await world();
+  // 让站点的两个端点在 fake 上可控
+  const gw = parts.gateway;
+  gw.forgotPassword = async () => ({ success: true, message: "" });
+  gw.resetPassword = async ({ token }) => {
+    if (token === "captcha") {
+      const error = new Error("Turnstile check failed");
+      error.code = "captcha_required";
+      throw error;
+    }
+    if (token === "stale") {
+      const error = new Error("Password reset link is invalid or has expired");
+      error.code = "reset_token_invalid";
+      throw error;
+    }
+    if (token === "fast") {
+      const error = new Error("Too many requests");
+      error.code = "reset_rate_limited";
+      throw error;
+    }
+    return { success: true, message: "" };
+  };
+  const routes = routesFor(parts);
+  const call = caller(routes);
+
+  const forgot = await call("/api/dshapi/password/forgot", { method: "POST", body: { email: "somebody@example.com" } });
+  equal("发链接成功", forgot.status, 200);
+  ok("回同一句话", /如果这个账号存在/.test(String(forgot.body.data.message)), String(forgot.body.data.message));
+
+  const empty = await call("/api/dshapi/password/forgot", { method: "POST", body: { email: "" } });
+  equal("空账号被挡", empty.status, 400);
+
+  const stale = await call("/api/dshapi/password/reset", { method: "POST", body: { email: "a@b.c", token: "stale" } });
+  ok("过期链接给出重发指引", /无效或已过期/.test(String(stale.body.error)), String(stale.body.error));
+
+  const captcha = await call("/api/dshapi/password/reset", { method: "POST", body: { email: "a@b.c", token: "captcha" } });
+  ok("人机验证说要回站点", /人机验证/.test(String(captcha.body.error)), String(captcha.body.error));
+
+  const fast = await call("/api/dshapi/password/reset", { method: "POST", body: { email: "a@b.c", token: "fast" } });
+  equal("限流回 429", fast.status, 429, String(fast.body.error));
+
+  const link = await call("/api/dshapi/password/reset", {
+    method: "POST",
+    body: { email: "a@b.c", token: "https://relay.example.com/reset?token=tok-9&lang=zh", newPassword: "secret-1" },
+  });
+  equal("整条链接也能用", link.status, 200, JSON.stringify(link.body));
+
+  const short = await call("/api/dshapi/password/reset", { method: "POST", body: { email: "a@b.c", token: "x", newPassword: "123" } });
+  ok("短密码本地拦下", short.status === 400 && /至少 6 位/.test(String(short.body.error)), String(short.body.error));
+}
+
 report();

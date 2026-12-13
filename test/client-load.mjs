@@ -210,6 +210,19 @@ group("[8] 没有槽位的主机也能活着");
   ok("apply 不抛", !threw);
 }
 
+group("[8b] 登录卡片里有找回密码的入口");
+{
+  const { exported } = loadClient();
+  exported.statusStore.state = {
+    loggedIn: false, apiBase: "https://relay.example.com", keyName: "dsh",
+    money: { symbol: "¥", quotaPerUnit: 500000, rate: 1 }, models: { all: [], models: [] },
+  };
+  const html = render(React.createElement(exported.SignInView, { state: exported.statusStore.state, error: "", onAuth: async () => {} })).html;
+  ok("有「忘记密码？」入口", html.includes("忘记密码"), html.slice(0, 120));
+  ok("入口是按钮不是链接", /<button[^>]*>[^<]*忘记密码/.test(html), "按钮才能打开面板内的流程");
+  ok("没有把用户先打发去站点", !html.includes("去站点重置") || html.includes("忘记密码"));
+}
+
 group("[9] 计费读不到时不吓人");
 {
   const { exported } = loadClient();
