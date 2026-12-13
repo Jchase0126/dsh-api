@@ -29,6 +29,10 @@
 dsh plugin --profile <你的 profile> add dsh-apis
 ```
 
+**必须用 `dsh plugin` 装，不要 `npm i dsh-apis`。** 插件是靠包内的 `cordis.patch.yml`（bundle 补丁）被
+DSH 加载的，只有 `dsh plugin add` 会把这条补丁登记进 profile；`npm i` 只把文件放进 `node_modules`，
+设置页里根本不会出现「AI 网关」这一节，看起来像是装失败了。
+
 **这里只登录，不替你注册。** New API 的注册通常要邀请码、邮箱验证或管理员开通，插件猜不到，也不会
 拿你的密码去试着开号——没有账号就先去站点注册，再回来登录。（本作者的另一个插件
 [dsh-sub2api](https://github.com/pscly/dsh-sub2api) 会自动注册，那是因为 sub2api 默认开着开放注册；

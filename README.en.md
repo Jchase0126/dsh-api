@@ -36,6 +36,11 @@ This plugin turns those four chores into one sign-in:
 dsh plugin --profile <your-profile> add dsh-apis
 ```
 
+**Install it with `dsh plugin`, not `npm i dsh-apis`.** The plugin is loaded through the
+`cordis.patch.yml` bundle patch inside the package, and only `dsh plugin add` registers that patch on the
+profile. A bare `npm i` just drops the files into `node_modules`: the `AI Gateway` section never appears
+in Settings, which reads as a failed install.
+
 To track `main` instead: `add github:pscly/dsh-api`. The settings section is labelled `AI Gateway`.
 
 **This plugin signs in; it does not register for you.** New API signups usually require an invite code,
