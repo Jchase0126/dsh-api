@@ -1033,4 +1033,13 @@ group("[40] 修复过的坑：重置只能发到邮箱，不能是用户名");
   matches("没设密码时指向邮件里的密码", /邮件.*密码|新密码的邮件/, reset.body.data.message);
 }
 
+group("[19] 默认模型开关默认打开（否则装完直接聊天报 MISSING_CREDENTIAL）");
+{
+  const { resolveConfig } = await import("../lib/config.js");
+  const plain = resolveConfig({ apiBase: "https://relay.example.com" }, "p");
+  equal("默认开启", plain.autoDefaultModel, true);
+  const off = resolveConfig({ apiBase: "https://relay.example.com", autoDefaultModel: false }, "p");
+  equal("可以关掉", off.autoDefaultModel, false);
+}
+
 report();
