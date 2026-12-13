@@ -2,6 +2,22 @@
 
 格式照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号照语义化版本。
 
+## 0.3.4
+
+**0.3.3 的重置按钮其实点不动（已修）**
+
+`forgotPassword` / `resetPassword` 只加在了 `NewApiGateway` 里面的 api 对象上，而路由调的是网关
+封装层本身。结果：点「发送重置链接」返回
+
+```
+{"ok":false,"error":"gateway.forgotPassword is not a function"}
+```
+
+测试没发现，是因为 [14] 组把这两个方法直接 stub 到了假网关上——stub 掩盖了真实封装层缺方法。
+现在封装层显式转发，并新增 [38] 组直接用**真实封装层**跑一遍发送路径，断言不再出现「不是函数」。
+
+断言 368 → **372**。
+
 ## 0.3.3
 
 **忘记密码，在面板里就能走完**

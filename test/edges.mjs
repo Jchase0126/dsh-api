@@ -888,4 +888,30 @@ group("[14] 忘记密码走路由：不泄露账号，三种失败各说各的")
   ok("短密码本地拦下", short.status === 400 && /至少 6 位/.test(String(short.body.error)), String(short.body.error));
 }
 
+
+group("[38] 修复过的坑：网关封装层要转发面板用到的每个方法");
+{
+  // The routes call `gateway.*`, not `gateway.api.*`. `forgotPassword` had been added to the API
+  // object only, so pressing 「发送重置链接」 answered "gateway.forgotPassword is not a function" —
+  // the one moment where a dead button is least forgivable. `group [14]` stubs the method onto the
+  // fake gateway, which is exactly why the suite did not notice.
+  const parts = await world();
+  for (const method of ["forgotPassword", "resetPassword"]) {
+    equal(`封装层有 ${method}`, typeof parts.gateway[method], "function");
+  }
+  // And the routes must reach it: with no stub this time, the call is answered by the real wrapper.
+  const live = new NewApiGateway({
+    apiBase: () => SITE,
+    timeoutMs: () => 5000,
+    fetchImpl: async () => new Response(JSON.stringify({ success: true, message: "" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    }),
+  });
+  const call = caller(routesFor({ ...parts, gateway: live }));
+  const sent = await call("/api/dshapi/password/forgot", { method: "POST", body: { email: "someone@example.com" } });
+  equal("发送重置成功", sent.status, 200);
+  ok("没有「不是函数」", !/is not a function/.test(JSON.stringify(sent.body)));
+}
+
 report();
