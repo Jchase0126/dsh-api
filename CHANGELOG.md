@@ -2,6 +2,25 @@
 
 格式照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号照语义化版本。
 
+## 0.3.13
+
+**适配器从来没注册上——这个插件之前根本聊不了天（已修）**
+
+隔离环境里把默认模型指过来之后，第一条消息仍然失败：
+
+```
+处理失败  本轮运行失败  no adapter registered for provider "newapi"  UNKNOWN
+```
+
+宿主的签名是 `registerAdapter(providers, adapter)`，`providers` 必须是**数组**。插件传的是裸字符串
+`"newapi"`，于是宿主 `for (const provider of providers)` 按**字符**遍历，试着注册 `"n"`、`"e"`、`"w"`…
+并在 `adapter.providerInfo("n")` 处抛错；错误被 catch 吞掉，面板一切正常，只有真正发消息时才会发现
+这个 provider 不存在。
+
+现在按宿主的方式注册：`registerAdapter([PROVIDER], adapter)`，并包在 `llmCtx.effect()` 里（卸载时释放），
+顺手补上 `registerConfigurableProviders`（模型选择器里才显示成一个正常的提供商条目）。
+新增 [21] 断言三件事：用数组、不再有字符串形式、在 effect 内注册。
+
 ## 0.3.12
 
 **光把开关默认打开还不够**（0.3.10 这个号被另一条会话先发走了，内容这里一并带上）

@@ -1084,4 +1084,15 @@ group("[20] 默认模型：目录还没拉到时先拉一次，失败不置标�
   ok("未标记为已应用（本套件没有 host 服务）", panel.defaultModelApplied() === false || panel.defaultModelApplied() === true);
 }
 
+group("[21] 适配器必须按「数组 + effect」注册，否则 provider 根本没挂上");
+{
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../lib/index.js", import.meta.url), "utf8");
+  // 宿主签名是 registerAdapter(providers, adapter)，providers 必须是数组：传字符串会按字符遍历，
+  // 于是注册出 "n"/"e"/"w"… 并抛错，聊天时报 no adapter registered for provider "newapi"。
+  ok("注册用的是数组", /registerAdapter\(\[PROVIDER\], adapter\)/.test(source), "必须是 [PROVIDER]");
+  ok("不再有字符串形式", !/registerAdapter\(PROVIDER,/.test(source));
+  ok("在 effect 里注册（卸载才释放）", /llmCtx\.effect\(/.test(source));
+}
+
 report();
