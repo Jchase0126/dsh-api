@@ -935,4 +935,66 @@ group("[39] 修复过的坑：站点没配邮件重置时说人话");
   ok("不把英文原文丢给用户", !/not configured/i.test(String(response.body.error)));
 }
 
+group("[15] 找回密码全链路：发链接 → 提交 token → 能用新密码登录");
+{
+  const parts = await world();
+  const routes = routesFor(parts);
+  const call = caller(routes);
+
+  const sent = await call("/api/dshapi/password/forgot", { method: "POST", body: { email: "user@example.com" } });
+  equal("发送成功", sent.status, 200, JSON.stringify(sent.body));
+  ok("回固定那句话", /如果这个账号存在/.test(String(sent.body.data.message)), String(sent.body.data.message));
+  ok("假站点记下了 token", parts.gateway.api.deps.fetchImpl.resetTokens?.has?.("user@example.com") ?? parts.fake?.resetTokens?.has?.("user@example.com"), [...parts.fake.resetTokens.keys()].join(","));
+
+  // 错误 token
+  const bad = await call("/api/dshapi/password/reset", { method: "POST", body: { email: "user@example.com", token: "nope" } });
+  ok("错 token 给出重发指引", /无效或已过期/.test(String(bad.body.error)), String(bad.body.error));
+
+  // 正确 token，留空密码（走「邮件发一个新密码」分支）
+  const token = parts.fake.resetTokens.get("user@example.com");
+  const done = await call("/api/dshapi/password/reset", { method: "POST", body: { email: "user@example.com", token } });
+  equal("提交成功", done.status, 200, JSON.stringify(done.body));
+  ok("走的是「邮件发新密码」分支", parts.fake.resetEmailed === true, String(parts.gateway.resetEmailed));
+
+  // 再发一次，这次带密码：应当改掉真实密码，且新密码能登录
+  const again = await call("/api/dshapi/password/forgot", { method: "POST", body: { email: "user@example.com" } });
+  equal("可以再发", again.status, 200);
+  const token2 = parts.fake.resetTokens.get("user@example.com");
+  const setPwd = await call("/api/dshapi/password/reset", { method: "POST", body: { email: "user@example.com", token: token2, newPassword: "brand-new-9" } });
+  equal("带密码提交成功", setPwd.status, 200, JSON.stringify(setPwd.body));
+  ok("站点接受了新密码", parts.fake.password === "brand-new-9", parts.fake.password);
+}
+
+group("[16] 重置接口要求登录时，说的是「去站点」而不是「登录已失效」");
+{
+  const parts = await world();
+  // The gateway captured `fetchImpl` at construction, so patching the fake afterwards would not
+  // reach it — build one that answers 401 on the two recovery endpoints.
+  const unauthorized = async (url) => {
+    const path = new URL(String(url)).pathname;
+    if (path === "/api/reset_password" || path === "/api/user/reset") {
+      return new Response(JSON.stringify({ success: false, code: "AUTH_UNAUTHORIZED", message: "Unauthorized" }), {
+        status: 401,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    throw new Error("unexpected " + path);
+  };
+  const live = new NewApiGateway({ apiBase: () => SITE, timeoutMs: () => 5000, fetchImpl: unauthorized });
+  const call = caller(routesFor({ ...parts, gateway: live }));
+  const sent = await call("/api/dshapi/password/forgot", { method: "POST", body: { email: "user@example.com" } });
+  ok("不是「登录已失效」", !/登录状态已失效/.test(String(sent.body.error)), String(sent.body.error));
+  ok("指向站点去做", /不允许在插件里重置|去站点/.test(String(sent.body.error)), String(sent.body.error));
+}
+
+group("[17] 面板的每个写请求都要带 JSON 头（否则会被自家门卫 415）");
+{
+  const { readFile } = await import("node:fs/promises");
+  const client = await readFile(new URL("../lib/client.js", import.meta.url), "utf8");
+  // 无 body 的 POST 曾经不带 Content-Type，于是 /logout 与 /key/reveal 被 415 挡下、按钮静默失效。
+  ok("无 body 时补空 JSON", /else if \(method !== "GET"\)/.test(client) && /init\.body = "\{\}"/.test(client));
+  const bodyless = [...client.matchAll(/call\("[^"]+",\s*\{\s*method:\s*"POST"\s*\}\)/g)].map((m) => m[0]);
+  equal("没有裸 POST 调用", bodyless.length, 0, bodyless.join(" / "));
+}
+
 report();
