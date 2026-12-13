@@ -2,6 +2,20 @@
 
 格式照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号照语义化版本。
 
+## 0.3.10
+
+**光把开关默认打开还不够**
+
+0.3.9 让 `autoDefaultModel` 默认开启，但实测仍然没生效：登录那一刻 `catalog.load()` 读到的还是空表
+（目录是 `provision` 的下一步才刷新），`visible()` 返回空 → 「没有模型可指」→ 直接 return，
+而 `defaultModelApplied` 一直是 false 也再没人重试。
+
+三处一起改：
+
+- 目录为空时先 `catalog.refresh()` 拉一次再判断；
+- `applyDefaultModel` 加 in-flight 去重（`status` 是轮询的，两次并发会各存一遍）；
+- `/status` 里登录态下补一次调用——已经登录过的 profile 不会因为登录那一刻目录没准备好就永远指错。
+
 ## 0.3.9
 
 **装完直接聊天会报 MISSING_CREDENTIAL**

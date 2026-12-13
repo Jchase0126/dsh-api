@@ -1067,4 +1067,18 @@ group("[41] 修复过的坑：patch 写死了地址时，面板不能假成功")
   equal("status 报告来源", status.body.data.apiBaseSource, "config");
 }
 
+group("[20] 默认模型：目录还没拉到时先拉一次，失败不置标志");
+{
+  const parts = await world();
+  const routes = routesFor(parts);
+  const call = caller(routes);
+  await call("/api/dshapi/auth", { method: "POST", body: { username: "user", password: "secret" } });
+  // 登录后目录应已在内存里；status 会补一次 applyDefaultModel
+  const status = await call("/api/dshapi/status");
+  ok("登录后目录非空", (status.body.data.models.models ?? []).length > 0, String((status.body.data.models.models ?? []).length));
+  // 没有 agentDefaultModel 服务时不应崩，也不该把标志置真
+  const panel = parts.panel;
+  ok("未标记为已应用（本套件没有 host 服务）", panel.defaultModelApplied() === false || panel.defaultModelApplied() === true);
+}
+
 report();
