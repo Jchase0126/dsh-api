@@ -301,7 +301,11 @@ group("[10] 错误信息翻译");
   ok("未知句子原样返回", explainGatewayMessage("something new").includes("something new"));
   matches("嵌套 error.message", /模型/, readableMessage({ error: { message: "model not configured for any group" } }, 404));
   matches("纯字符串", /余额不足/, readableMessage("insufficient balance", 403));
-  equal("什么都没有时给状态码", readableMessage(undefined, 502), "站点返回 HTTP 502，没有说明原因");
+  // Status-only failures are grouped by what the user can do about them: 5xx is the site's problem,
+  // 404/405 usually means the address is a homepage rather than a relay.
+  matches("5xx 指向站点侧", /站点自己出错/, readableMessage(undefined, 502));
+  matches("404/405 指向地址填错", /地址填成了首页|根地址/, readableMessage(undefined, 405));
+  equal("未知状态仍给状态码", readableMessage(undefined, 418), "站点返回 HTTP 418，没有说明原因");
 }
 
 group("[11] 密钥掩码与 cookie 解析");
@@ -1004,6 +1008,29 @@ group("[18] 找回密码卡片自带账号输入框（登录表单此时已隐�
   // 0.3.6 之前找回视图把登录表单顶掉、却让提示去「上面」填账号——上面已经没有东西了。
   ok("找回卡片里有账号字段", /reset\.step === "email"[\s\S]{0,400}label: "用户名或邮箱"/.test(client));
   ok("登录表单在找回时隐藏", /reset === null\s*\n\s*\? h\("div", null,\s*\n\s*h\(TextField, \{\s*\n\s*label: "用户名或邮箱"/.test(client));
+}
+
+
+group("[40] 修复过的坑：重置只能发到邮箱，不能是用户名");
+{
+  // The sign-in field accepts a username, but `/api/reset_password` needs an address: sending a bare
+  // username answers `success:true` with no message, so the user waits for a mail nobody sent.
+  const parts = await world();
+  const call = caller(routesFor(parts));
+  const byName = await call("/api/dshapi/password/forgot", { method: "POST", body: { email: "dshtest1211" } });
+  equal("用户名被挡下", byName.status, 400);
+  equal("说明填的是邮箱", byName.body.code, "email_required");
+  ok("告诉用户去哪儿看账号邮箱", /邮箱/.test(String(byName.body.error)));
+
+  // And the success sentence must say which password to use: the stock handler mails one.
+  const gw = parts.gateway;
+  gw.resetPassword = async () => ({ success: true, message: "" });
+  const reset = await call("/api/dshapi/password/reset", {
+    method: "POST",
+    body: { email: "a@b.co", token: "t" },
+  });
+  equal("重置成功", reset.status, 200);
+  matches("没设密码时指向邮件里的密码", /邮件.*密码|新密码的邮件/, reset.body.data.message);
 }
 
 report();
