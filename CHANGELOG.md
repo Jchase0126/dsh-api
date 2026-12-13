@@ -2,6 +2,14 @@
 
 格式照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号照语义化版本。
 
+## 0.3.14
+
+**README 写清「必须用 `dsh plugin` 装」**
+
+全新环境里用 `npm i dsh-apis` 装，文件是进去了，设置页却完全没有「AI 网关」这一节——因为插件靠包内的
+`cordis.patch.yml`（bundle 补丁）被加载，只有 `dsh plugin add` 会把这条补丁登记进 profile。
+看起来像装失败，实际是安装方式不对。两份 README 的安装段都补了这句和原因。
+
 ## 0.3.13
 
 **适配器从来没注册上——这个插件之前根本聊不了天（已修）**
