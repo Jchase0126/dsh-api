@@ -33,7 +33,7 @@
 现在默认开启：第一次同步到模型后把默认模型指到本网关，只做一次，不抢用户后来的选择（`saveSelection`
 本来就是这个语义，面板改默认模型仍然优先）。想保留原来的行为，配置里写 `autoDefaultModel: false`。
 
-## 0.3.10
+## 0.3.11
 
 **patch 里写死了地址时，面板的「修改」是假的（已修）**
 
@@ -48,7 +48,11 @@
 - `/status` 增加 `apiBaseSource`（`config` / `panel` / `placeholder`），面板据此在账号页直接写明
   「这个地址来自 cordis.patch.yml，它的优先级高于面板」，而不是等你填完再拒。
 
-断言 398 → **406**。
+顺带补上一句要命的提醒：**删完 apiBase 后如果文件里没有别的条目，必须留一行 `[]`**——
+空的补丁文件会让 DSH 起不来（实测 `overlay … must be a top-level YAML array of loader patch entries`）。
+面板的 409 文案和两份 README 都写了这一点。
+
+断言 398 → **409**。
 
 ## 0.3.8
 
