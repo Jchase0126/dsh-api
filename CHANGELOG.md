@@ -2,6 +2,15 @@
 
 格式照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号照语义化版本。
 
+## 0.3.5
+
+**版本号跳过一次的原因**
+
+0.3.4 在 npm 上只留下了 staged 的元数据（`/dsh-apis/0.3.4` 有 manifest，tarball 404，`latest` 仍指
+0.3.3），再发 0.3.4 会被 409 拒绝。内容与 0.3.4 相同——就是那条修复：`forgotPassword` /
+`resetPassword` 补到网关封装层，否则点「发送重置链接」会抛 `gateway.forgotPassword is not a function`；
+新增 [38] 用真实封装层跑一遍发送路径，防止再被 stub 掩盖。
+
 ## 0.3.4
 
 **0.3.3 的重置按钮其实点不动（已修）**
