@@ -1095,4 +1095,12 @@ group("[21] 适配器必须按「数组 + effect」注册，否则 provider 根�
   ok("在 effect 里注册（卸载才释放）", /llmCtx\.effect\(/.test(source));
 }
 
+group("[22] 面板不再出现「计费倍率」这类数字");
+{
+  const { readFile } = await import("node:fs/promises");
+  const client = await readFile(new URL("../lib/client.js", import.meta.url), "utf8");
+  ok("没有「计费倍率」字样", !/计费倍率/.test(client));
+  ok("没有 ×N 形式的倍率芯片", !/倍率\s*×|×\s*\d/.test(client));
+}
+
 report();
