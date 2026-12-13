@@ -38,7 +38,12 @@ dsh plugin --profile <your-profile> add dsh-apis
 
 To track `main` instead: `add github:pscly/dsh-api`. The settings section is labelled `AI Gateway`.
 
-Then point it at your site in that profile's `cordis.patch.yml`:
+Then point it at your site in `~/.dsh/profiles/<profile>/cordis.patch.yml`.
+
+> ⚠️ **Read this first**: a fresh profile ships that file with an empty-array marker, `[]`.
+> **Delete the `[]` line** before adding the entry below — appending after `[]` makes the YAML
+> invalid and DSH will not start (`YAMLException … a document separator is expected`).
+> If the file already has entries, just append.
 
 ```yaml
 - id: llm-dshapi
@@ -46,8 +51,11 @@ Then point it at your site in that profile's `cordis.patch.yml`:
     apiBase: "https://relay.example.com"
 ```
 
+Changing it **needs a DSH restart** (the config is read once, when the plugin loads).
+
 > `id` is the entry id inside the package (`llm-dshapi`), not the package name and not the provider
-> name. A wrong id is ignored **without an error**. Verify with:
+> name. A wrong id is ignored **without an error** — if the panel's site address doesn't match, check
+> that line first. Verify with:
 >
 > ```sh
 > curl -s -b cookies.txt http://127.0.0.1:PORT/api/dshapi/status | jq .data.apiBase

@@ -289,6 +289,12 @@ group("[10] 错误信息翻译");
   matches("令牌到上限", /令牌数量到上限/, explainGatewayMessage("Maximum number of tokens reached (30)"));
   matches("名字太长", /令牌名称太长/, explainGatewayMessage("Token name is too long"));
   matches("兑换失败", /兑换失败/, explainGatewayMessage("Redemption failed, please try again later"));
+  // The site's generic sentence does not say which failure it was; the mapper must not
+  // invent a reason, and must use the specific one when the site does say it.
+  matches("兑换失败·站点没说原因", /没有说明具体原因/, explainGatewayMessage("Redemption failed, please try again later"));
+  matches("兑换失败·已使用", /已经被用过/, explainGatewayMessage("Redemption failed: 兑换码已使用"));
+  matches("兑换失败·已过期", /已经过期/, explainGatewayMessage("Redemption failed: code expired"));
+  matches("兑换失败·不存在", /不存在这个兑换码/, explainGatewayMessage("Redemption failed: code not found"));
   matches("来源被拒", /来源/, explainGatewayMessage("request origin is not allowed"));
   matches("模型没渠道", /渠道/, explainGatewayMessage("Model x is not configured for any group available to this request"));
   ok("未知句子原样返回", explainGatewayMessage("something new").includes("something new"));
@@ -686,6 +692,80 @@ group("[30] 健康探测的失败识别与状态归一");
   equal("受管令牌 id 保留", state.managedKeyId, 7);
   equal("非数组输入得到空列表", cleanIds(undefined), []);
   equal("窗口夹取是幂等的", clampContext(clampContext(5000)), 5000);
+}
+
+group("[31] 修复过的坑：占位站点要能被识别出来（否则新装用户只看到登不进去的框）");
+{
+  // A fresh install carries the shipped placeholder; the panel turns that into first-run guidance
+  // instead of showing api.example.com as if it were the user's own site.
+  equal("默认配置判定为未配置", resolveConfig({}).unconfigured, true);
+  equal("填了真实站点就不再是未配置", resolveConfig({ apiBase: "https://relay.example.com" }).unconfigured, false);
+  equal("末尾斜杠不影响判定", resolveConfig({ apiBase: "https://api.example.com/" }).unconfigured, true);
+
+  const parts = await world();
+  const call = caller(routesFor(parts, { config: { unconfigured: true } }));
+  const status = await call("/api/dshapi/status");
+  equal("status 里带上 unconfigured", status.body.data.unconfigured, true);
+
+  // A network failure against the placeholder must say so, not just "DNS 有问题". The fake site
+  // answers normally, so this drives a gateway that fails the way an unreachable host does.
+  const unreachable = {
+    async login() {
+      throw new GatewayError("和这个站点的连接没建立起来。可能是站点在重启、DNS/证书有问题", { code: "network" });
+    },
+  };
+  const offline = caller(routesFor({ ...parts, gateway: unreachable }, { config: { unconfigured: true } }));
+  const failed = await offline("/api/dshapi/auth", { method: "POST", body: { username: "a", password: "b" } });
+  equal("未配置时登录失败", failed.status, 400);
+  matches("错误里点明占位地址", /示例地址|api\.example\.com/, failed.body.error);
+}
+
+group("[32] 修复过的坑：登录失败也要带回分步结果");
+{
+  const parts = await world();
+  // provision() attaches `steps` to the error; the route used to serialise only {ok,error,code}, so
+  // the panel showed one sentence and the user could not tell which step had already happened.
+  const error = new GatewayError("创建令牌失败：账号的令牌数量到上限了", { code: "key_create_failed" });
+  error.steps = [
+    { id: "account", label: "账号", ok: true, detail: "someone" },
+    { id: "key-create", label: "创建令牌", ok: false, detail: "上限" },
+  ];
+  const routes = routesFor(parts, {
+    probe: async () => { throw error; },
+  });
+  const call = caller(routes);
+  const response = await call("/api/dshapi/diagnose/probe", { method: "POST", body: {} });
+  equal("失败仍是 400", response.status, 400);
+  ok("steps 被转发到响应里", Array.isArray(response.body.steps) && response.body.steps.length === 2);
+  equal("第一步标成成功", response.body.steps[0].ok, true);
+  equal("失败步骤的 id 保留", response.body.steps[1].id, "key-create");
+}
+
+group("[33] 修复过的坑：没有令牌时探测报可读错误，不是 ReferenceError");
+{
+  const parts = await world();
+  // `index.js` threw `GatewayError` without importing it: the user saw
+  // "GatewayError is not defined" from a button on the diagnostics page.
+  const call = caller(routesFor(parts));
+  const response = await call("/api/dshapi/diagnose/probe", { method: "POST", body: {} });
+  ok("不吐内部标识符", !/is not defined/.test(String(response.body.error ?? "")));
+}
+
+group("[34] 修复过的坑：复用来的令牌不能当成「插件自己建的」");
+{
+  // The delete button must never reach a token the user made by hand. Same name is not ownership —
+  // and a deleted secret cannot be recovered from the panel.
+  const parts = await world();
+  parts.fake.tokens.push({ id: 42, name: "dsh", key: "k".repeat(48), group: "", status: 1 });
+  const call = caller(routesFor(parts));
+  const auth = await call("/api/dshapi/auth", { method: "POST", body: { username: "user@example.com", password: "secret" } });
+  equal("登录成功", auth.status, 200);
+  ok("复用了账号里已有的令牌", parts.fake.tokens.length === 1);
+  equal("没有把复用的令牌记成 managed", parts.panel.managedKeyId(), undefined);
+
+  const removed = await call("/api/dshapi/key/delete", { method: "POST", body: {} });
+  equal("删除按钮拒绝操作非自建令牌", removed.status, 400);
+  equal("站点上的令牌还在", parts.fake.tokens.length, 1);
 }
 
 await home.cleanup();

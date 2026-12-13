@@ -31,7 +31,11 @@ dsh plugin --profile <你的 profile> add dsh-apis
 
 想跟着 main 走：`add github:pscly/dsh-api`。插件在设置页里显示为 **AI 网关**。
 
-然后在同一个 profile 的 `cordis.patch.yml` 里填站点地址：
+然后在新 profile 的 `~/.dsh/profiles/<profile>/cordis.patch.yml` 里填站点地址。
+
+> ⚠️ **先看这一条**：新 profile 的这个文件内容是空数组标记 `[]`。**要先把那一行 `[]` 删掉**，
+> 再写下面的条目——直接把内容追加在 `[]` 后面，YAML 会解析失败，整个 DSH 起不来
+> （报 `YAMLException … a document separator is expected`）。文件里已有其他条目时，直接追加即可。
 
 ```yaml
 - id: llm-dshapi
@@ -39,7 +43,10 @@ dsh plugin --profile <你的 profile> add dsh-apis
     apiBase: "https://relay.example.com"
 ```
 
-> `id` 是包内条目 id（`llm-dshapi`），不是包名，也不是 provider 名。写错**不会报错**，补丁被静默忽略。改完验一下：
+改完**需要重启 DSH** 才生效（配置在插件加载时读取一次）。
+
+> `id` 是包内条目 id（`llm-dshapi`），不是包名，也不是 provider 名。写错**不会报错**，补丁被静默忽略——
+> 面板里的「站点地址」与实际不符时，先核对这一行的 `id`。改完验一下：
 >
 > ```sh
 > curl -s -b cookies.txt http://127.0.0.1:PORT/api/dshapi/status | jq .data.apiBase
@@ -55,14 +62,14 @@ dsh plugin --profile <你的 profile> add dsh-apis
 | 账号 | 看登录态与凭据有效期、显示/复制/重建令牌、删掉插件建的那个、退出 |
 | 用量 | 近 14 天消耗柱状图、最近 30 次请求的模型/token/费用/结果 |
 | 充值 | 跳站点收银台、兑换码、邀请码 |
-| 诊断 | 登录、访问令牌、密钥、额度、目录、价格、推理端点七项自检；一批模型的真实连通性探测；最近的流式请求结局 |
+| 诊断 | 登录、访问令牌、密钥、额度、目录、价格、推理端点等自检（按登录态最多七项，未登录只看得到四项）；一批模型的真实连通性探测；最近的流式请求结局 |
 | 反馈 | 一键复制环境信息、写邮件 |
 
 ![账号与令牌](assets/screenshots/account.png)
 
 另外：侧栏有一个可选的余额徽章，输入框右侧有一个额度药丸，余额为 0 时首屏会提示去充值。
 
-诊断页把"为什么用不了"拆成七项能各自验证的检查，另有一次真实连通性探测（每个模型发一个
+诊断页把"为什么用不了"拆成最多七项能各自验证的检查（未登录时只有四项，因为额度/推理端点都要先登录才有得测），另有一次真实连通性探测（每个模型发一个
 `max_tokens=1` 的请求）和最近几次流式请求的结局：
 
 ![诊断](assets/screenshots/diagnose.png)
