@@ -19,6 +19,23 @@
 现在默认开启：第一次同步到模型后把默认模型指到本网关，只做一次，不抢用户后来的选择（`saveSelection`
 本来就是这个语义，面板改默认模型仍然优先）。想保留原来的行为，配置里写 `autoDefaultModel: false`。
 
+## 0.3.10
+
+**patch 里写死了地址时，面板的「修改」是假的（已修）**
+
+优先级是 profile 的 `cordis.patch.yml` 高于面板。但保存接口原来照收不误：返回 200、把旧会话清掉、
+地址却纹丝不动——面板显示的还是用户刚"换掉"的那个站点。实测就是这样：把地址改成 `example.com`，
+`/status` 里仍然是 `ai.svpai.net`。
+
+现在：
+
+- `/site/base` 在「patch 已设定地址」且新地址不同时返回 **409 `api_base_from_config`**，并说明
+  「去改那个文件，或删掉 llm-dshapi 的 apiBase 让面板接管」；改成本身的值不算冲突，不报错。
+- `/status` 增加 `apiBaseSource`（`config` / `panel` / `placeholder`），面板据此在账号页直接写明
+  「这个地址来自 cordis.patch.yml，它的优先级高于面板」，而不是等你填完再拒。
+
+断言 398 → **406**。
+
 ## 0.3.8
 
 **只有状态码的失败，现在按「你该做什么」分类**

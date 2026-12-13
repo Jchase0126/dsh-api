@@ -1042,4 +1042,29 @@ group("[19] 默认模型开关默认打开（否则装完直接聊天报 MISSING
   equal("可以关掉", off.autoDefaultModel, false);
 }
 
+
+group("[41] 修复过的坑：patch 写死了地址时，面板不能假成功");
+{
+  // Precedence is: profile patch > panel sidecar. When the patch sets the address, saving from the
+  // panel used to answer 200, clear the session, and change nothing — the panel then showed a site
+  // the user had just "replaced". Refusing with an explanation is the only honest answer.
+  const parts = await world();
+  const saved = [];
+  const store = { apiBase: () => "", async setApiBase(next) { saved.push(next); } };
+  const call = caller(routesFor(parts, { siteStore: store, config: { apiBaseSource: "config" } }));
+  const refused = await call("/api/dshapi/site/base", { method: "POST", body: { apiBase: "https://other.example.com" } });
+  equal("明确拒绝", refused.status, 409);
+  equal("给出可执行的原因", refused.body.code, "api_base_from_config");
+  ok("告诉你该改哪个文件", /cordis\.patch\.yml/.test(String(refused.body.error)));
+  equal("没有偷偷落库", saved.length, 0);
+
+  // Saving the value it already has is a no-op, not a conflict.
+  const same = await call("/api/dshapi/site/base", { method: "POST", body: { apiBase: SITE } });
+  equal("改成本身的值不算冲突", same.status, 200);
+
+  // And the status says which source is in effect, so the panel can explain before you type.
+  const status = await call("/api/dshapi/status");
+  equal("status 报告来源", status.body.data.apiBaseSource, "config");
+}
+
 report();
