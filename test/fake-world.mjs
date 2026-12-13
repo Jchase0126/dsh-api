@@ -151,7 +151,7 @@ export class FakeGateway {
       return this._json({ success: true, data: { enabled: false } });
     }
 
-    if (url.pathname.startsWith("/v1/")) return this._inference(url.pathname, bearer);
+    if (url.pathname.startsWith("/v1/")) return this._inference(url.pathname, bearer, body);
 
     // Password recovery, in the shape the real site answers: the send call is anonymous and always
     // says success, the consume call needs both the address and the token.
@@ -457,8 +457,54 @@ export class FakeGateway {
     return this._json({ success: true, message: "" });
   }
 
-  /** @param {string} path @param {string | undefined} bearer */
-  _inference(path, bearer) {
+  /**
+   * One SSE body, in the shape New API forwards from an OpenAI-compatible upstream.
+   *
+   * Streaming is the only mode the adapter uses, so a fake that answers JSON would let a broken
+   * stream path pass: this emits the three events the adapter must stitch together.
+   * @param {string} model
+   * @param {string} text
+   */
+  _stream(model, text) {
+    const encoder = new TextEncoder();
+    const chunk = (delta, finish) => `data: ${JSON.stringify({
+      id: "chatcmpl-fake",
+      object: "chat.completion.chunk",
+      created: 1_700_000_000,
+      model,
+      choices: [{ index: 0, delta, finish_reason: finish ?? null }],
+    })}\n\n`;
+    const body = [
+      chunk({ role: "assistant" }),
+      chunk({ content: text }),
+      chunk({}, "stop"),
+      "data: [DONE]\n\n",
+    ].join("");
+    return {
+      ok: true,
+      status: 200,
+      statusText: "OK",
+      headers: {
+        get: (name) => {
+          const key = String(name).toLowerCase();
+          if (key === "content-type") return "text/event-stream";
+          return null;
+        },
+        getSetCookie: () => [],
+      },
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode(body));
+          controller.close();
+        },
+      }),
+      text: async () => body,
+      json: async () => JSON.parse(JSON.stringify({})),
+    };
+  }
+
+  /** @param {string} path @param {string | undefined} bearer @param {any} [body] */
+  _inference(path, bearer, body) {
     if (this.nextInferenceFailure !== undefined) {
       const failure = this.nextInferenceFailure;
       this.nextInferenceFailure = undefined;
@@ -488,7 +534,15 @@ export class FakeGateway {
         })),
       });
     }
-    return this._respond({ id: "chatcmpl-fake", choices: [{ message: { content: "ok" } }] });
+    if (path === "/v1/chat/completions" && body?.stream === true) {
+      return this._stream(String(body.model ?? "cheap-chat"), "你好，世界");
+    }
+    return this._respond({
+      id: "chatcmpl-fake",
+      object: "chat.completion",
+      model: String(body?.model ?? "cheap-chat"),
+      choices: [{ index: 0, message: { role: "assistant", content: "你好，世界" }, finish_reason: "stop" }],
+    });
   }
 }
 
