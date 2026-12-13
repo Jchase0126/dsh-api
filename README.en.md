@@ -72,6 +72,17 @@ Changing it **needs a DSH restart** (the config is read once, when the plugin lo
 > curl -s -b cookies.txt http://127.0.0.1:PORT/api/dshapi/status | jq .data.apiBase
 > ```
 
+## When signing in fails
+
+The plugin never resets a password and never registers for you: a reset needs the confirmation email,
+so it has to happen on the site.
+
+- The sign-in screen has **Forgot your password? Reset on the site**, which opens the site's own
+  reset page. Sign back in with the new password — **tokens you already created keep working**.
+- If the site allows self-registration, the screen also offers **No account? Register**.
+- Deployments put their reset page in different places; point `resetPasswordUrl` at yours.
+  Left empty it falls back to `<site>/console`.
+
 ## Use
 
 Settings → **AI Gateway** → sign in with the site account.

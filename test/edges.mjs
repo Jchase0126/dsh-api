@@ -809,5 +809,30 @@ group("[35] 修复过的坑：站点地址能在面板里改（不必编辑 YAML
   ok("站点令牌数量没被这次切换改动", parts.fake.tokens.length === before);
 }
 
+group("[36] 修复过的坑：忘记密码 / 注册要给出可点的出口");
+{
+  // The plugin cannot reset a password (that needs the mailbox) and should not register on the
+  // user's behalf, so the fix is a link to the right page — and a config knob, because every
+  // deployment puts its reset page somewhere else and there is no API to ask.
+  const parts = await world();
+
+  const byDefault = caller(routesFor(parts));
+  const plain = await byDefault("/api/dshapi/status");
+  equal("默认指向站点的 console", plain.body.data.resetPasswordUrl, `${SITE}/console`);
+
+  const configured = caller(routesFor(parts, { config: { resetPasswordUrl: "https://relay.example.com/reset" } }));
+  const custom = await configured("/api/dshapi/status");
+  equal("配置里写的地址优先", custom.body.data.resetPasswordUrl, "https://relay.example.com/reset");
+
+  // A trailing slash on apiBase must not produce `//console`.
+  const slashed = caller(routesFor(parts, { config: { apiBase: "https://relay.example.com/" } }));
+  const withSlash = await slashed("/api/dshapi/status");
+  equal("不会拼出双斜杠", withSlash.body.data.resetPasswordUrl, "https://relay.example.com/console");
+
+  // The reset link is only worth showing when the password is what failed.
+  const rejected = await byDefault("/api/dshapi/auth", { method: "POST", body: { username: "a", password: "b" } });
+  ok("登录被拒时带一个可用于提示的 code", typeof rejected.body.code === "string" && rejected.body.code !== "");
+}
+
 await home.cleanup();
 report();
