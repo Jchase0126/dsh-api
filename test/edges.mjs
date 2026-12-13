@@ -914,4 +914,25 @@ group("[38] 修复过的坑：网关封装层要转发面板用到的每个方�
   ok("没有「不是函数」", !/is not a function/.test(JSON.stringify(sent.body)));
 }
 
+
+group("[39] 修复过的坑：站点没配邮件重置时说人话");
+{
+  // Measured on a real deployment: `GET /api/reset_password` answers "Password reset is not
+  // configured". Passing that through leaves an English sentence and no next step.
+  const parts = await world();
+  const gateway = {
+    async forgotPassword() {
+      const error = new Error("Password reset is not configured");
+      error.code = "reset_unavailable";
+      throw error;
+    },
+  };
+  const call = caller(routesFor({ ...parts, gateway }));
+  const response = await call("/api/dshapi/password/forgot", { method: "POST", body: { email: "a@b.c" } });
+  equal("失败状态", response.status, 400);
+  equal("归类为站点没开重置", response.body.code, "reset_unavailable");
+  ok("中文说明且给出下一步", /管理员|后台/.test(String(response.body.error)));
+  ok("不把英文原文丢给用户", !/not configured/i.test(String(response.body.error)));
+}
+
 report();

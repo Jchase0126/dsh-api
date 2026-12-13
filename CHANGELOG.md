@@ -11,6 +11,19 @@
 `resetPassword` 补到网关封装层，否则点「发送重置链接」会抛 `gateway.forgotPassword is not a function`；
 新增 [38] 用真实封装层跑一遍发送路径，防止再被 stub 掩盖。
 
+## 0.3.5
+
+**站点没配邮件重置时，说清楚是谁的问题**
+
+实测 `ai.svpai.net` 之外的一个部署：`GET /api/reset_password` 直接回
+`Password reset is not configured`。插件原来把这句英文原样抛给用户——既不是密码错，也不是链接过期，
+用户重试多少次都不会好。
+
+现在归到 `reset_unavailable` 并说明：站点没接发信服务或关掉了「允许用户重置密码」，
+让管理员改密码或在后台把重置打开。
+
+断言 372 → **376**。
+
 ## 0.3.4
 
 **0.3.3 的重置按钮其实点不动（已修）**
