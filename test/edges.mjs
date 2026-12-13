@@ -1056,6 +1056,9 @@ group("[41] 修复过的坑：patch 写死了地址时，面板不能假成功")
   equal("明确拒绝", refused.status, 409);
   equal("给出可执行的原因", refused.body.code, "api_base_from_config");
   ok("告诉你该改哪个文件", /cordis\.patch\.yml/.test(String(refused.body.error)));
+  // Removing the only entry leaves an empty document, which DSH refuses to load — measured:
+  // "overlay … must be a top-level YAML array of loader patch entries".
+  ok("并提醒留一行 [] 免得起不来", /\[\]/.test(String(refused.body.error)));
   equal("没有偷偷落库", saved.length, 0);
 
   // Saving the value it already has is a no-op, not a conflict.

@@ -2,9 +2,9 @@
 
 格式照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号照语义化版本。
 
-## 0.3.10
+## 0.3.11
 
-**光把开关默认打开还不够**
+**光把开关默认打开还不够**（0.3.10 这个号被另一条会话先发走了，内容这里一并带上）
 
 0.3.9 让 `autoDefaultModel` 默认开启，但实测仍然没生效：登录那一刻 `catalog.load()` 读到的还是空表
 （目录是 `provision` 的下一步才刷新），`visible()` 返回空 → 「没有模型可指」→ 直接 return，

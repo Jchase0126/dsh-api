@@ -48,8 +48,10 @@ Then open Settings → **AI Gateway** → Account and press **Change** on the si
 relay address — no file edit and no restart. An unconfigured install asks for it on the sign-in
 screen too.
 
-You can also put it in the profile's `cordis.patch.yml`; both work, and an explicit value in the
-patch wins.
+You can also put it in the profile's `cordis.patch.yml`; both work, but **the patch wins**: once it
+sets `apiBase`, the panel's Change button cannot override it (it says so instead of pretending).
+To hand control back, delete the `apiBase` line from the `llm-dshapi` entry — and if that leaves the
+file empty, keep a `[]` line, because DSH refuses to load an empty patch.
 
 > ⚠️ **Read this first**: a fresh profile ships that file with an empty-array marker, `[]`.
 > **Delete the `[]` line** before adding the entry below — appending after `[]` makes the YAML
