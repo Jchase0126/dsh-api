@@ -997,4 +997,13 @@ group("[17] 面板的每个写请求都要带 JSON 头（否则会被自家门�
   equal("没有裸 POST 调用", bodyless.length, 0, bodyless.join(" / "));
 }
 
+group("[18] 找回密码卡片自带账号输入框（登录表单此时已隐藏）");
+{
+  const { readFile } = await import("node:fs/promises");
+  const client = await readFile(new URL("../lib/client.js", import.meta.url), "utf8");
+  // 0.3.6 之前找回视图把登录表单顶掉、却让提示去「上面」填账号——上面已经没有东西了。
+  ok("找回卡片里有账号字段", /reset\.step === "email"[\s\S]{0,400}label: "用户名或邮箱"/.test(client));
+  ok("登录表单在找回时隐藏", /reset === null\s*\n\s*\? h\("div", null,\s*\n\s*h\(TextField, \{\s*\n\s*label: "用户名或邮箱"/.test(client));
+}
+
 report();
