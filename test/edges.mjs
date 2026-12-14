@@ -1239,4 +1239,66 @@ group("[46] 站点用反过来的词序说「模型没渠道」也要翻译");
   }
 }
 
+
+group("[47] 探测结果缓存：72 小时内不重复花钱");
+{
+  const { ProbeCache, PROBE_TTL_MS, isFresh } = await import("../lib/probe-cache.js");
+  const { mkdtemp, readFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+
+  equal("窗口是 72 小时", PROBE_TTL_MS, 72 * 60 * 60 * 1000);
+  ok("71 小时前的结果还算新", isFresh(Date.now() - 71 * 3600_000) === true);
+  ok("73 小时前的结果已经过期", isFresh(Date.now() - 73 * 3600_000) === false);
+
+  const dir = await mkdtemp(join(tmpdir(), "dshapi-probe-"));
+  const file = join(dir, "probe.json");
+  const cache = new ProbeCache({ path: () => file });
+  await cache.load();
+  equal("没有文件时没有缓存", cache.fresh(), undefined);
+
+  await cache.save(new Map([
+    ["broken", { ok: false, reason: "no channel", status: 404, at: Date.now() - 1000 }],
+    ["fine", { ok: true }],
+  ]));
+  const fresh = cache.fresh();
+  ok("失败的被记下来", fresh instanceof Map && fresh.has("broken"));
+  ok("成功的不占地方", fresh instanceof Map && !fresh.has("fine"));
+  equal("原因保留", fresh.get("broken").reason, "no channel");
+
+  // 换一个实例读盘，模拟重启
+  const again = new ProbeCache({ path: () => file });
+  await again.load();
+  ok("重启后还在", again.fresh()?.has("broken") === true);
+
+  // 过期
+  await again.load();
+  const stale = new ProbeCache({ path: () => file });
+  await stale.load();
+  stale.state.at = Date.now() - 73 * 3600_000;
+  equal("超时后视为没有缓存", stale.fresh(), undefined);
+
+  await again.clear();
+  const after = JSON.parse(await readFile(file, "utf8"));
+  equal("清掉后时间戳归零", after.at, 0);
+  equal("清掉后没有条目", Object.keys(after.verdicts).length, 0);
+}
+
+
+group("[48] 探测缓存接线：自动跳过、手动强制、重启沿用");
+{
+  // The behaviour was measured in the lab (probe → restart → no chat requests, verdicts kept);
+  // these assert the wiring that makes it true, because a future edit can silently drop one arm.
+  const { readFile } = await import("node:fs/promises");
+  const index = await readFile(new URL("../lib/index.js", import.meta.url), "utf8");
+
+  ok("probe 接受 force 与 signal", /const \{ force = false, signal \} = options;/.test(index));
+  ok("非强制且缓存新鲜时短路", /if \(!force && cached !== undefined\)/.test(index));
+  ok("成功探测后落盘", /probeCache\.save\(merged\)/.test(index));
+  ok("启动时载入判定", /probeCache\.load\(\)\.then\(\(\) => \{[\s\S]{0,120}setUnavailable\(cached\)/.test(index));
+  ok("手动按钮是强制路径", /probe: \(\) => probe\(\{ force: true \}\)/.test(index));
+  ok("自动探测不强制", /await probe\(\{ signal: controller\.signal \}\)/.test(index));
+  ok("登出/换站点/重建令牌会清缓存", (index + await readFile(new URL("../lib/routes.js", import.meta.url), "utf8")).match(/probeCache\?\.clear\?\.\(\)/g)?.length >= 3);
+}
+
 report();

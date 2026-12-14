@@ -79,6 +79,9 @@ const models = [
   { id: "lab-image", endpoints: ["image"], tags: ["绘画"], ratio: 1, context: 0 },
 ];
 
+/** How many chat completions were requested — the number the probe cache exists to keep down. */
+const counts = { chat: 0, models: 0 };
+
 const mask = (key) => `${key.slice(0, 5)}${"*".repeat(10)}${key.slice(-4)}`;
 const envelope = (data, extra = {}) => JSON.stringify({ success: true, message: "", data, ...extra });
 const failure = (message, status = 200) => ({ body: JSON.stringify({ success: false, message }), status });
@@ -290,6 +293,7 @@ function openai(pathname, method, body, req, res) {
   if (readsFault("key-401")) return { status: 401, body: JSON.stringify({ error: { message: "Invalid token", type: "invalid_request_error" } }) };
 
   if (pathname === "/v1/models") {
+    counts.models += 1;
     if (readsFault("no-models")) return { body: JSON.stringify({ object: "list", data: [] }) };
     return {
       body: JSON.stringify({
@@ -306,6 +310,30 @@ function openai(pathname, method, body, req, res) {
   }
 
   return null;
+}
+
+/** A non-streaming completion — what the health probe asks for (`stream: false`). */
+function jsonCompletion(model, body, res) {
+  if (readsFault("model-gone")) {
+    res.writeHead(404, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: { message: "channel not found for this model", type: "invalid_request_error" } }));
+    return;
+  }
+  const lastUser = [...(Array.isArray(body?.messages) ? body.messages : [])]
+    .reverse()
+    .find((message) => message?.role === "user");
+  const text = Array.isArray(lastUser?.content)
+    ? lastUser.content.map((part) => part?.text ?? "").join("")
+    : String(lastUser?.content ?? "");
+  res.writeHead(200, { "Content-Type": "application/json" });
+  res.end(JSON.stringify({
+    id: "chatcmpl-lab",
+    object: "chat.completion",
+    created: Math.floor(Date.now() / 1000),
+    model,
+    choices: [{ index: 0, message: { role: "assistant", content: `echo: ${text}`.slice(0, 200) }, finish_reason: "stop" }],
+    usage: { prompt_tokens: 4, completion_tokens: 1, total_tokens: 5 },
+  }));
 }
 
 /** One SSE completion: a reasoning part, then the answer, then a usage tail. */
@@ -374,11 +402,13 @@ const server = createServer((req, res) => {
   }
   if (pathname === "/__state") {
     res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ fault, account, tokens: tokens.map((t) => ({ id: t.id, name: t.name })), models: models.map((m) => m.id) }));
+    res.end(JSON.stringify({ fault, counts, account, tokens: tokens.map((t) => ({ id: t.id, name: t.name })), models: models.map((m) => m.id) }));
     return;
   }
   if (pathname === "/__reset") {
     fault = "none";
+    counts.chat = 0;
+    counts.models = 0;
     tokens.length = 0;
     tokens.push({ id: 11, name: "dsh", keyPlain: `sk-${"a".repeat(40)}`, status: 1, unlimited_quota: true, remain_quota: 0, group: "default", created_time: 1_700_000_000, accessed_time: 1_700_000_100 });
     nextTokenId = 12;
@@ -412,8 +442,13 @@ const server = createServer((req, res) => {
       const direct = openai(pathname, method, body, req, res);
       if (direct !== null) { respond(direct); return; }
       if (pathname === "/v1/chat/completions" && method === "POST") {
+        counts.chat += 1;
         if (readsFault("key-401")) { respond({ status: 401, body: JSON.stringify({ error: { message: "Invalid token" } }) }); return; }
         if (readsFault("down")) { respond({ status: 503, body: "maintenance" }); return; }
+        if (body?.stream === false) {
+          jsonCompletion(body?.model ?? "lab-chat-flash", body, res);
+          return;
+        }
         streamCompletion(body?.model ?? "lab-chat-flash", body, res);
         return;
       }
