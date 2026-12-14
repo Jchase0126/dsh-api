@@ -2,6 +2,27 @@
 
 格式照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号照语义化版本。
 
+## 0.3.19
+
+**截图与面板不再各说各话**
+
+渲染面板用的 fixture 里把版本号写死成 `0.3.2`，`最近事件` 也永远是「还没有记录」——README 里的图
+于是指着一个已经不存在的版本，还看不到这项新功能。现在：
+
+- 版本从 `package.json` 读，截图不可能再谎报；
+- fixture 带两条示例事件，诊断页的「最近事件」在演示里也能看到长什么样；
+- 五张截图按当前界面重拍（`assets/screenshots/`）。
+
+**顺便说明这轮测了什么**（全部针对已发布的 0.3.18）：
+
+| 测试 | 结果 |
+|---|---|
+| 13 条路由（status/models/usage/topup/diagnose/key·reveal/site·refresh/models·refresh/pinned/visible/context/password·forgot/password·reset） | 12×200 + 重置假 token 400 |
+| 21 项内容与负面断言（已登录、来源标注、重置链接、7 项自检、events、明文令牌、跨站 403、415、未登录可读首屏、ids 校验、窗口数字校验、找回只认邮箱） | 全绿 |
+| 六个面板在真实浏览器里渲染（signin/models/account/usage/recharge/diagnose） | 全部挂载、零横向溢出、零 JS 报错 |
+| 真实站点完成一次请求（`verify:live`） | 回复「收到」 |
+| 宿主里挂载插件 | 控制台零报错 |
+
 ## 0.3.18
 
 **「真的能聊一句」这次跑通了，顺带修了两处只有真跑才会发现的东西**
@@ -14,7 +35,7 @@
   传字符串直接 `flatMap is not a function`；且适配器还依赖 `idleTimeoutMs` / `timeoutMs`，
   以及一个能 `apiKey()` 的 session（否则请求不带 Authorization，看起来像密钥坏了）。
 - **插件的一处真问题**：站点把某个模型标成「出图」，它照样出现在聊天选择器里，选中后回的是
-  `![image](data:image/jpeg;base64,…)`——请求没失败，但用户要的是一句话。现在这类模型在选择器里
+  选中后回的不是文字，而是一张图片（`data:image/…` 形式的 base64）——请求没失败，但用户要的是一句话。现在这类模型在选择器里
   显示为 `gemini-nano-banana-2.1（出图）`，id 不变。实测就是这么栽的：脚本第一版把图片回复当成了通过。
 
 断言 418 → **421**。

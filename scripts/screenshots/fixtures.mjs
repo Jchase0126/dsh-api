@@ -95,6 +95,12 @@ export const MODELS = [
   },
 ];
 
+import { readFileSync } from "node:fs";
+/** The version this checkout is about to publish; screenshots must not lie about it. */
+export const PACKAGE_VERSION = JSON.parse(
+  readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+).version;
+
 export const STATUS = {
   apiBase: "https://relay.example.com",
   keyName: "dsh",
@@ -143,11 +149,18 @@ export const STATUS = {
   feedbackEmail: "pscly@outlook.com",
   // Where the sign-in screen's 忘记密码 link points; the real status derives it from apiBase.
   resetPasswordUrl: "https://relay.example.com/console",
-  version: "0.3.2",
+  // Read from the package so the panel screenshot cannot show a version that is no longer shipped.
+  version: PACKAGE_VERSION,
   site: { name: "SVP AI", version: "v1.0.0-rc.52", registerEnabled: true },
 };
 
 export const DIAGNOSE = {
+  // Two plausible lines, so the 最近事件 card is not empty in every screenshot. Real values come
+  // from the plugin's own ring buffer (`deps.recentEvents`).
+  events: [
+    { at: Date.now() - 120_000, level: "info", text: "[dshapi] 访问令牌已续期" },
+    { at: Date.now() - 300_000, level: "warn", text: "[dshapi] glitch: 第 1 次重试（连接中断）" },
+  ],
   ok: false,
   summary: "1 项需要处理",
   checks: [
