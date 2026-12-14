@@ -79,6 +79,20 @@ Changing it **needs a DSH restart** (the config is read once, when the plugin lo
 > curl -s -b cookies.txt http://127.0.0.1:PORT/api/dshapi/status | jq .data.apiBase
 > ```
 
+## Prove it can actually answer
+
+A healthy panel, a successful sign-in and a filled model list do not prove chat works: before 0.3.13
+the provider was never registered and the panel looked fine throughout. To check the real path:
+
+```sh
+DSHAPI_USER=you@example.com DSHAPI_PASSWORD=… npm run verify:live
+```
+
+It sends one very small real request (sign in → take/create a token → sync the catalogue → stream
+"reply with just: ok") and prints a ✓/✗ line per step; a non-zero exit means it is not working.
+`DSHAPI_SITE` switches sites, `DSHAPI_MODEL` picks a model. It is not part of `npm test`: it spends
+credit, needs credentials, and the site rate-limits sign-in.
+
 ## When signing in fails
 
 The plugin never resets a password and never registers for you: a reset needs the confirmation email,

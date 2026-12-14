@@ -66,6 +66,19 @@ DSH 加载的，只有 `dsh plugin add` 会把这条补丁登记进 profile；`n
 > curl -s -b cookies.txt http://127.0.0.1:PORT/api/dshapi/status | jq .data.apiBase
 > ```
 
+## 自测：真的能聊一句吗
+
+面板正常、登录成功、模型列表有内容，都不代表能聊天——0.3.13 之前 provider 根本没注册上，
+面板全程看起来健康。想确认这条链路真的通：
+
+```sh
+DSHAPI_USER=你的账号 DSHAPI_PASSWORD=你的密码 npm run verify:live
+```
+
+它会对站点发一次极小的真实请求（登录 → 取/建令牌 → 同步目录 → 流式问一句「只回复两个字：收到」），
+逐步打印 ✓/✗，退出码非零就是没通。`DSHAPI_SITE` 可换站点，`DSHAPI_MODEL` 可指定模型。
+这条不在 `npm test` 里：它花钱、要凭据，而且站点对登录有限流。
+
 ## 登录不上怎么办
 
 插件**不代改密码、也不代注册**：重置密码要收邮箱验证码，那件事只能你在站点页面做。

@@ -2,6 +2,30 @@
 
 格式照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号照语义化版本。
 
+## 0.3.17
+
+**一条命令验收「真的能聊一句」**
+
+0.3.13 那个 provider 从没注册上的坑，是靠人肉读代码发现的。面板正常、登录成功、模型列表有内容，
+这些都不代表能聊天——所以把这条验收做成了脚本：
+
+```sh
+DSHAPI_USER=… DSHAPI_PASSWORD=… npm run verify:live
+```
+
+登录 → 取/复用令牌 → 同步目录 → 用 `NewApiAdapter.stream()` 流式问一句「只回复两个字：收到」，
+逐步打印 ✓/✗，退出码非零就是没通。`DSHAPI_SITE` / `DSHAPI_MODEL` 可覆盖。
+
+写这个脚本时又确认了一处容易踩的约定：传输层是按 `options.provider` 查路由的
+（`configOf(call.options.provider)`），只给 `route` 不够——漏了它就会得到
+`there is no language model route "undefined"`。
+
+脚本随包发布（`files` 里加了这一支），但**不在 `npm test` 里**：它花真实额度、需要凭据，
+而且站点对登录端点限流（我就把自己限住了，跑的时候一直 429）。
+
+**这一版的坦白**：脚本本身跑通了流程，但**我还没能亲眼看到那次成功的回答**——站点登录限流顶着。
+限流过去后跑一次就知道。断言数量不变（414 → 418 是上一版，本版只加脚本与文档）。
+
 ## 0.3.16
 
 **给 0.3.13 那个「插件根本聊不了天」的坑补一条真正能抓住它的测试**
