@@ -1103,4 +1103,64 @@ group("[22] 面板不再出现「计费倍率」这类数字");
   ok("没有 ×N 形式的倍率芯片", !/倍率\s*×|×\s*\d/.test(client));
 }
 
+
+group("[42] 运行时：apply() 之后 provider 真的挂在 llm 服务上");
+{
+  // [21] checks the source text with a regex, which cannot tell a working registration from a
+  // differently-shaped one. This drives the real `apply()` against an llm service that behaves like
+  // the host's: `registerAdapter(providers, adapter)` iterates `providers`, so a bare string is
+  // walked character by character and throws on the first one. That is exactly how the plugin
+  // shipped a build whose panel was healthy and whose every chat said
+  // `no adapter registered for provider "newapi"`.
+  const { apply } = await import("../lib/index.js");
+  const { FakeCredentials, SITE } = await import("./fake-world.mjs");
+
+  const makeLlm = () => {
+    const adapters = new Map();
+    const configured = [];
+    return {
+      adapters,
+      configured,
+      registerAdapter(providers, adapter) {
+        if (typeof providers === "string") {
+          // Faithful to the host: it never checks the type, it iterates. A string yields chars.
+          throw new Error(`no such provider: ${providers[0]}`);
+        }
+        if (!Array.isArray(providers) || providers.length === 0) throw new Error("INVALID_ADAPTER");
+        for (const name of providers) adapters.set(name, adapter);
+        return () => { for (const name of providers) adapters.delete(name); };
+      },
+      registerConfigurableProviders(list) {
+        configured.push(...list);
+        return () => {};
+      },
+    };
+  };
+
+  const llm = makeLlm();
+  const effects = [];
+  const ctx = {
+    logger: { info() {}, warn() {} },
+    get(name) { throw new Error(`service ${name} is not available`); },
+    effect(run) { const dispose = run(); effects.push(dispose); return dispose; },
+    inject(names, run) {
+      if (names.every((name) => name === "llm")) {
+        run({ ...ctx, get: (name) => (name === "llm" ? llm : ctx.get(name)), llm });
+      }
+      return () => {};
+    },
+  };
+
+  apply(ctx, { apiBase: SITE, panelPath: home.path("rt-panel.json"), modelsCachePath: home.path("rt-models.json") });
+  await new Promise((resolve) => setTimeout(resolve, 60));
+
+  ok("provider 挂上了 llm 服务", llm.adapters.has("newapi"), `adapters=${[...llm.adapters.keys()].join(",")}`);
+  ok("没有注册出单个字符的 provider", ![...llm.adapters.keys()].some((name) => name.length === 1));
+  ok("选择器里有可配置条目", llm.configured.some((entry) => entry.provider === "newapi"));
+
+  // Unloading the plugin must release the route, or a reload would double-register it.
+  for (const dispose of effects.splice(0)) { if (typeof dispose === "function") dispose(); }
+  ok("卸载后 provider 被释放", !llm.adapters.has("newapi"), `adapters=${[...llm.adapters.keys()].join(",")}`);
+}
+
 report();

@@ -2,6 +2,25 @@
 
 格式照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号照语义化版本。
 
+## 0.3.16
+
+**给 0.3.13 那个「插件根本聊不了天」的坑补一条真正能抓住它的测试**
+
+0.3.13 修的是 `registerAdapter("newapi", adapter)` 少了方括号——宿主会按字符遍历，注册出
+"n"/"e"/"w"… 然后抛错，而异常被 catch 吞掉。结果是面板一切正常、每句话都报
+`no adapter registered for provider "newapi"`。
+
+当时的回归测试是**正则匹配源码**（`/registerAdapter\(\[PROVIDER\]/`），只能防「又写回字符串」，
+防不了形状相近的其它写法。现在改成运行时：用忠实模拟宿主语义的假 llm 服务（字符串会被按字符遍历
+并抛错）跑真实的 `apply()`，断言
+
+- provider 真的挂在 llm 服务上；
+- 没有注册出单字符 provider；
+- 选择器里有可配置条目；
+- 插件卸载后 provider 被释放。
+
+我把注册临时改回字符串验证过：这条测试会红（`adapters=` 空）。断言 414 → **418**。
+
 ## 0.3.15
 
 **账号页不再提「计费倍率」**
