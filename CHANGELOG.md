@@ -2,6 +2,23 @@
 
 格式照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号照语义化版本。
 
+## 0.3.18
+
+**「真的能聊一句」这次跑通了，顺带修了两处只有真跑才会发现的东西**
+
+`npm run verify:live` 第一次真正走完：登录 → 令牌 → 36 个模型 → `glm-5.3-flash` → 回复 **「收到」**。
+
+跑通的路上暴露了两件事：
+
+- **脚本自己的错**：`messages[].content` 必须是 parts 数组（传输层会 `content.flatMap(...)`），
+  传字符串直接 `flatMap is not a function`；且适配器还依赖 `idleTimeoutMs` / `timeoutMs`，
+  以及一个能 `apiKey()` 的 session（否则请求不带 Authorization，看起来像密钥坏了）。
+- **插件的一处真问题**：站点把某个模型标成「出图」，它照样出现在聊天选择器里，选中后回的是
+  `![image](data:image/jpeg;base64,…)`——请求没失败，但用户要的是一句话。现在这类模型在选择器里
+  显示为 `gemini-nano-banana-2.1（出图）`，id 不变。实测就是这么栽的：脚本第一版把图片回复当成了通过。
+
+断言 418 → **421**。
+
 ## 0.3.17
 
 **一条命令验收「真的能聊一句」**

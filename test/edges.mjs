@@ -1163,4 +1163,26 @@ group("[42] 运行时：apply() 之后 provider 真的挂在 llm 服务上");
   ok("卸载后 provider 被释放", !llm.adapters.has("newapi"), `adapters=${[...llm.adapters.keys()].join(",")}`);
 }
 
+
+group("[43] 出图模型在选择器里要说出来");
+{
+  // Measured live: picking an image model answered with `![image](data:image/jpeg;base64,…)` — a
+  // working request, an unusable reply. The panel already drew a 出图 chip; the host's picker shows
+  // only the display name, so the suffix is the only place that information survives.
+  const parts = await world();
+  parts.catalog.models = [
+    { id: "deepseek-v4.1-flash", name: "deepseek-v4.1-flash" },
+    { id: "gemini-nano-banana-2.1", name: "gemini-nano-banana-2.1" },
+  ];
+  // 出图 comes from the site's pricing tags, i.e. from `facts()`, not from the model record.
+  const facts = new Map([["gemini-nano-banana-2.1", { imageOut: true }]]);
+  parts.catalog.deps.knownFacts = () => facts;
+  const listed = parts.catalog.llmModels();
+  const text = listed.find((entry) => entry.id === "deepseek-v4.1-flash");
+  const image = listed.find((entry) => entry.id === "gemini-nano-banana-2.1");
+  equal("文本模型名字保持原样", text.name, "deepseek-v4.1-flash");
+  matches("出图模型带标记", /（出图）$/, image.name);
+  equal("id 不变（选择器按 id 选）", image.id, "gemini-nano-banana-2.1");
+}
+
 report();

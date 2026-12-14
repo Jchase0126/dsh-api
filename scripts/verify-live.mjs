@@ -96,10 +96,21 @@ const refreshed = await catalog.refresh(key).catch((error) => {
 const all = catalog.snapshot().all;
 check("同步模型", all.length > 0, `${refreshed} 个`);
 
-// Prefer something small and cheap; the point is an answer, not a benchmark.
+// Pick from `visible()` — the plugin's own answer to "which of these can hold a conversation". An
+// image model still streams something (a data: URL), so picking from the raw catalogue produced a
+// green check with no text in it, which is the same false comfort this script exists to remove.
+const chatModels = catalog.visible();
+const pool = chatModels.length > 0 ? chatModels : all;
+const isImage = (entry) => Array.isArray(entry.tags) && entry.tags.some((tag) => /出图|仅出图|image-only/i.test(String(tag)));
+const textModels = pool.filter((entry) => !isImage(entry));
+// Family first, then cheap. Matching /mini/ picked "geMINI-nano-banana" and got an image back; a
+// chat-capable family is a better signal than a substring that happens to sit inside a brand name.
+const preferChat = (entry) => /^(deepseek|claude|gpt|glm|qwen)/i.test(entry.id) || /flash|haiku/i.test(entry.id);
 const pick = forcedModel !== ""
   ? all.find((entry) => entry.id === forcedModel)
-  : (all.find((entry) => /flash|mini|haiku|lite/i.test(entry.id)) ?? all[0]);
+  : (textModels.find((entry) => preferChat(entry) && /flash|haiku|lite/i.test(entry.id))
+    ?? textModels.find(preferChat)
+    ?? textModels[0]);
 check("选中模型", pick !== undefined, pick?.id ?? "无");
 if (pick === undefined) process.exit(1);
 
@@ -110,7 +121,14 @@ const adapter = new NewApiAdapter({
   apiBase: () => site,
   // The reference is only bookkeeping here; `session` below supplies the value.
   apiKeyEnv: () => `DSHAPI_VERIFY_${profile.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`,
-  session: () => ({ requireApiKey: async () => key }),
+  // The transport resolves the Authorization header through `resolveCredentials`, which prefers the
+  // host's credential service and otherwise asks this object for `apiKey()`. Without that method the
+  // request goes out with no header at all and the site answers 401 — looking like a bad key.
+  session: () => ({ requireApiKey: async () => key, apiKey: async () => key }),
+  // Every dependency the adapter reads. A missing one surfaces as "... is not a function" only at
+  // the moment of the request, which is precisely what this script exists to catch.
+  idleTimeoutMs: () => 60_000,
+  timeoutMs: () => 60_000,
   transportRetries: () => 1,
   logger: { info() {}, warn() {} },
 });
@@ -122,16 +140,28 @@ try {
     // between "works" and `there is no language model route "undefined"`.
     provider: "newapi",
     model: pick.id,
-    messages: [{ role: "user", content: "只回复两个字：收到" }],
+    // `content` is a list of parts, not a string: the transport calls `content.flatMap(...)` and a
+    // string answers `flatMap is not a function`. The panel never hits this because it always builds
+    // parts; a hand-written probe does.
+    messages: [{ role: "user", content: [{ type: "text", text: "只回复两个字：收到" }] }],
   })) {
-    const piece = chunk?.delta?.content ?? chunk?.content ?? "";
-    if (typeof piece === "string") text += piece;
+    // The transport yields typed parts: `{type: "text-delta", text}` for the answer and
+    // `{type: "reasoning-delta", text}` for the model's thinking. Only the former is the reply —
+    // counting reasoning as an answer would call a silent model "working".
+    if (chunk?.type === "text-delta" && typeof chunk.text === "string") text += chunk.text;
   }
 } catch (error) {
   check("完成一次请求", false, error?.message ?? String(error));
   process.exit(1);
 }
 
+// A data: URL means the model answered with an image. That is a working request but not a chat
+// answer, so say so rather than counting it as a pass.
+const looksLikeImage = /^!?\[?[^\]]*\]?\(?data:image\//.test(text.trim());
 check("完成一次请求", text.trim() !== "", JSON.stringify(text.slice(0, 40)));
+if (looksLikeImage) {
+  console.log("  提示：这个模型回的是图片。换个文本模型再验一次，例如 DSHAPI_MODEL=deepseek-v4.1-flash");
+  failed += 1;
+}
 console.log(failed === 0 ? "\n全部通过：这条链路真的能聊天。" : `\n${failed} 项失败。`);
 process.exit(failed === 0 ? 0 : 1);
