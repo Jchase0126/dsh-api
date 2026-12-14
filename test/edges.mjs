@@ -1185,4 +1185,16 @@ group("[43] 出图模型在选择器里要说出来");
   equal("id 不变（选择器按 id 选）", image.id, "gemini-nano-banana-2.1");
 }
 
+
+group("[44] 终态失败要进「最近事件」时间线");
+{
+  // Measured with a revoked key: the failed call showed up in the 最近流式请求 table but the
+  // 最近事件 timeline held nothing but info lines — backwards, since the failure is what you open
+  // 诊断 for. A retry was recorded; a terminal failure was not.
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../lib/adapter.js", import.meta.url), "utf8");
+  ok("终态分支会 logger.warn", /const outcome = aborted \? "aborted"[\s\S]{0,900}?logger\?\.warn\?\./.test(source));
+  ok("失败事件带模型名与失败类别", /\[dshapi\] \$\{options\.model\} \$\{outcome\}/.test(source));
+}
+
 report();
