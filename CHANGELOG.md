@@ -2,6 +2,29 @@
 
 格式照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号照语义化版本。
 
+## 0.3.24
+
+**站点用认证码拒绝时，不再只给一个英文状态词**
+
+真站点实测时撞上的：`POST /api/user/login` 回
+
+```
+409 {"code":"AUTH_SESSION_LIMIT","message":"Conflict","success":false}
+```
+
+面板上只显示 **Conflict** —— 用户不知道这是「这个账号同时登录的会话数到上限了」（我们测试登录太多次，
+`user_sessions` 里攒了 50 个 active，实测就是这个原因）。现在按 `code` 翻成能照着做的话：
+
+| 站点的码 | 面板显示 |
+|---|---|
+| `AUTH_SESSION_LIMIT` | 这个账号同时登录的会话数到上限了（多半是别的设备或浏览器还登着它）。到站点控制台退出其他会话，或等旧会话过期后再试。 |
+| `AUTH_SESSION_ISSUANCE_LIMIT` | 登录太频繁，站点暂时不再发新会话。等几分钟再试。 |
+| `AUTH_SESSION_MISMATCH` | 站点认为这次登录的会话对不上（可能在别处退出了）。重新登录一次。 |
+| `AUTH_REFRESH_RACE` | 登录状态刚好在刷新，被站点撞上了。稍等一下再操作。 |
+| `AUTH_TOKEN_EXPIRED` | 登录已过期，重新登录一次即可。 |
+
+断言 457 → **467**。
+
 ## 0.3.23
 
 **探测结果留在本地 72 小时，不再重复花额度**

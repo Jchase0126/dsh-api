@@ -1301,4 +1301,17 @@ group("[48] 探测缓存接线：自动跳过、手动强制、重启沿用");
   ok("登出/换站点/重建令牌会清缓存", (index + await readFile(new URL("../lib/routes.js", import.meta.url), "utf8")).match(/probeCache\?\.clear\?\.\(\)/g)?.length >= 3);
 }
 
+
+group("[49] 站点用认证码拒绝时要说人话");
+{
+  // Measured on ai.svpai.net after a day of test logins: `409 {"code":"AUTH_SESSION_LIMIT",
+  // "message":"Conflict","success":false}`, and the panel showed the user the word "Conflict".
+  const { readableMessage } = await import("../lib/util.js");
+  for (const code of ["AUTH_SESSION_LIMIT", "AUTH_SESSION_ISSUANCE_LIMIT", "AUTH_SESSION_MISMATCH", "AUTH_REFRESH_RACE", "AUTH_TOKEN_EXPIRED"]) {
+    const said = readableMessage({ code, message: "Conflict", success: false }, 409);
+    ok(`${code} 有中文说明`, /[\u4e00-\u9fa5]/.test(said), said.slice(0, 30));
+    ok(`${code} 不是英文状态词`, said !== "Conflict");
+  }
+}
+
 report();
