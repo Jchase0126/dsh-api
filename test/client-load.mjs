@@ -275,4 +275,29 @@ group("[11] 记住的标签页");
   equal("有效标签清单", exported.__sections.VALID_TABS, ["models", "account", "usage", "recharge", "diagnose", "feedback"]);
 }
 
+
+group("[8c] 兑换失败不能同时报成功");
+{
+  const { exported } = loadClient();
+  // Measured in a real browser: a rejected code produced both 「兑换失败…」 and 「兑换成功」 on screen.
+  // The section-level `onRedeem` was wrapped in a helper that toasts errors and then resolves with
+  // `undefined`, so the tab's success branch ran anyway.
+  const source = await import("node:fs/promises").then((fs) =>
+    fs.readFile(new URL("../lib/client.js", import.meta.url), "utf8"));
+  ok("onRedeem 不再包在会吞异常的 run() 里", !/onRedeem: \(code\) => run\(/.test(source));
+  ok("成功提示只在拿到结果后出现", /const redeemed = await onRedeem/.test(source));
+}
+
+
+group("[8d] 未登录时侧栏仍有入口");
+{
+  const { exported } = loadClient();
+  // Measured: after 退出登录 the sidebar card returned null and the settings shortcut did not open,
+  // so a signed-out user had no way into the panel at all.
+  const source = await import("node:fs/promises").then((fs) =>
+    fs.readFile(new URL("../lib/client.js", import.meta.url), "utf8"));
+  ok("登出分支会渲染按钮而不是 null", /signedOut \|\| !known/.test(source));
+  ok("按钮仍然打开面板", /onClick: \(\) => openPluginSettings\("account"\)/.test(source));
+}
+
 report();
