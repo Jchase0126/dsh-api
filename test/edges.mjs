@@ -1006,7 +1006,9 @@ group("[18] 找回密码卡片自带账号输入框（登录表单此时已隐�
   const { readFile } = await import("node:fs/promises");
   const client = await readFile(new URL("../lib/client.js", import.meta.url), "utf8");
   // 0.3.6 之前找回视图把登录表单顶掉、却让提示去「上面」填账号——上面已经没有东西了。
-  ok("找回卡片里有账号字段", /reset\.step === "email"[\s\S]{0,400}label: "用户名或邮箱"/.test(client));
+  // The reset endpoint only accepts an address — a username answers `success: true` and mails
+  // nothing — so this field must not be labelled 用户名或邮箱 like the sign-in one above it.
+  ok("找回卡片里有邮箱字段", /reset\.step === "email"[\s\S]{0,900}label: "账号绑定的邮箱"/.test(client));
   ok("登录表单在找回时隐藏", /reset === null\s*\n\s*\? h\("div", null,\s*\n\s*h\(TextField, \{\s*\n\s*label: "用户名或邮箱"/.test(client));
 }
 
@@ -1195,6 +1197,46 @@ group("[44] 终态失败要进「最近事件」时间线");
   const source = await readFile(new URL("../lib/adapter.js", import.meta.url), "utf8");
   ok("终态分支会 logger.warn", /const outcome = aborted \? "aborted"[\s\S]{0,900}?logger\?\.warn\?\./.test(source));
   ok("失败事件带模型名与失败类别", /\[dshapi\] \$\{options\.model\} \$\{outcome\}/.test(source));
+}
+
+
+group("[45] 站点用 401 表示密码错时，面板要认得出来");
+{
+  // Measured against a fake relay: most New API builds answer 200 + success:false, but some answer
+  // HTTP 401. The raw status became `http_401`, which the panel's AUTH_PROBLEM_CODES does not list,
+  // so 「去重置密码」 disappeared on the one failure that needs it.
+  const { NewApiGateway } = await import("../lib/gateways/newapi/index.js");
+  const gateway = new NewApiGateway({
+    apiBase: () => "https://lab.example.com",
+    timeoutMs: () => 8000,
+    fetchImpl: async () => new Response(JSON.stringify({ success: false, message: "用户名或密码错误" }), {
+      status: 401,
+      headers: { "Content-Type": "application/json" },
+    }),
+  });
+  const failure = await gateway.login("a", "b").catch((error) => error);
+  equal("归为 login_rejected", failure.code, "login_rejected");
+  matches("保留站点原话", /用户名或密码错误/, failure.message);
+}
+
+
+group("[46] 站点用反过来的词序说「模型没渠道」也要翻译");
+{
+  // Measured with the fake relay: it answers `channel not found for this model`. The translator only
+  // matched `model … not found`, so this fell through to the generic branch and a Chinese user got
+  // the raw English sentence with no idea that changing the model would fix it.
+  const { describeStreamFailure } = await import("../lib/adapter.js");
+  const { GatewayError } = await import("../lib/health.js");
+  for (const said of [
+    "the endpoint reported an error: channel not found for this model",
+    "model lab-chat-pro not found",
+    "no available channel for model",
+    "当前分组无可用渠道",
+  ]) {
+    const explained = describeStreamFailure(new GatewayError(said, { status: 404 }), false, 0);
+    equal(`翻译「${said.slice(0, 28)}…」`, explained.code, "model_not_found");
+    ok(`不是英文原文`, !/^the endpoint/.test(explained.message), explained.message.slice(0, 40));
+  }
 }
 
 report();

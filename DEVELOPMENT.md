@@ -74,6 +74,32 @@ node test/smoke.mjs
 node test/edges.mjs 2>&1 | tail -40
 ```
 
+## 对着假站点跑（lab）
+
+`npm test` 在进程内假掉网关，测不到 HTTP 层；`npm run verify:live` 打真站点，但没法让它出错。
+`scripts/lab/` 是中间那层：一个真的 HTTP 服务器，故障按需注入。
+
+```sh
+node scripts/lab/fake-newapi.mjs --port 8899          # 假 New API
+npm run lab                                           # 面板 + 路由的场景矩阵（51 项）
+node scripts/lab/adapter-check.mjs                    # 流式故障：断流 / 首字前失败 / 模型没渠道 / 令牌失效
+```
+
+`DSHAPI_LAB` 指假站点，`DSHAPI_PANEL` / `DSHAPI_TOKEN` 指被测的 DSH 实例。故障清单在
+`scripts/lab/fake-newapi.mjs` 顶部的注释里（`down` / `html` / `slow` / `broken-stream` /
+`login-429` / `twofa` / `no-refresh-cookie` / `masked-key` / `key-401` / `zero-balance` /
+`no-models` / `redeem-bad` / `reset-unavailable` / `tokens-display` / `usd-display` …），
+运行时用 `curl -X POST '<fake>/__fault?name=…'` 现切。
+
+`adapter-check.mjs` 要能解析 `@deepseek-ai/dsh-llm`，所以得在某个 profile 的 `node_modules`
+里跑，或者把宿主包链进来：
+
+```sh
+ln -s "$(npm root -g)/@deepseek-ai/dsh/node_modules/@deepseek-ai" node_modules/@deepseek-ai
+```
+
+这两支**不随包发布**（`files` 里没有 `scripts/lab`）：它们是开发工具，跑起来要真端口。
+
 ## 静态检查
 
 ```sh

@@ -300,4 +300,15 @@ group("[8d] 未登录时侧栏仍有入口");
   ok("按钮仍然打开面板", /onClick: \(\) => openPluginSettings\("account"\)/.test(source));
 }
 
+
+group("[8e] 「只留第一个」保留的是屏幕上第一个");
+{
+  // Measured in a browser with the 思考 filter on: the button kept `all[0]`, which the filter hides,
+  // so the only row on screen flipped to off and the action looked like 「全部关掉」.
+  const source = await import("node:fs/promises").then((fs) =>
+    fs.readFile(new URL("../lib/client.js", import.meta.url), "utf8"));
+  ok("用的是过滤后的第一行", /const keep = rows\[0\] \?\? all\[0\]/.test(source));
+  ok("空列表也不会写出空 allowlist 的怪状态", /keep === undefined \? \[\] : \[keep\.id\]/.test(source));
+}
+
 report();
