@@ -78,7 +78,6 @@ const routes = makeRoutes({
     await catalog.refreshPricing().catch(() => {});
     return count;
   },
-  probe: async () => ({ probed: [], failing: 0 }),
   logger: { info() {}, warn() {} },
   version: "0.2.0-test",
 });

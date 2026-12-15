@@ -50,7 +50,6 @@ dsh plugin --profile <你的 profile> add $PWD
 | `lib/pricing.js` | 从 `/api/pricing` 推价格与能力 | 换成新网关的字段 |
 | `lib/session.js` | 会话与令牌存储、续期、profile 隔离 | 不动 |
 | `lib/panel-store.js` | 可见列表、置顶、窗口覆盖 | 不动 |
-| `lib/health.js` | 真实连通性探测 | 不动 |
 | `lib/client.js` | 浏览器面板（宿主槽位 + React） | 不动 |
 | `lib/gateways/<名>/` | 登录、令牌、模型、充值 | **只动这里** |
 

@@ -334,32 +334,26 @@ await fault("none");
 }
 
 
-section("[26] 探测结果缓存在本地（手动点击仍然现查）");
+section("[26] 只列模型，不对模型发请求（不花钱）");
 await fault("none");
 {
   const before = await fetch(`${FAKE}/__state`).then((r) => r.json());
-  const first = await panel("/diagnose/probe", { method: "POST", body: {} });
+  // Everything the plugin does on its own or from the panel's reading buttons.
+  await panel("/status");
+  await panel("/diagnose");
+  await panel("/usage");
+  await panel("/topup");
+  await panel("/models");
+  await panel("/models/refresh", { method: "POST", body: {} });
+  await panel("/site/refresh", { method: "POST", body: {} });
+  await sleep(600);
   const after = await fetch(`${FAKE}/__state`).then((r) => r.json());
-  check("手动探测成功", first.status === 200, `${first.status}`);
-  check("确实打了上游", after.counts.chat > before.counts.chat, `chat ${before.counts.chat} → ${after.counts.chat}`);
-  check("探测结果回来了", Array.isArray(first.body?.data?.probed) && first.body.data.probed.length > 0, `${first.body?.data?.probed?.length ?? 0} 个`);
-
-  // Again, explicitly: the button is the escape hatch, so it must reach the site every time.
-  const second = await panel("/diagnose/probe", { method: "POST", body: {} });
-  const again = await fetch(`${FAKE}/__state`).then((r) => r.json());
-  check("再点一次仍然现查（按钮就是强制刷新）", again.counts.chat > after.counts.chat, `chat ${after.counts.chat} → ${again.counts.chat}`);
-  check("第二次也成功", second.status === 200, `${second.status}`);
-}
-
-section("[27] 刷新后判定还在（不用重新探测）");
-{
-  // A model the fake says has no channel: probe it once, then read /status without probing.
-  await fault("model-gone");
-  await panel("/diagnose/probe", { method: "POST", body: {} });
-  const diagnosed = await panel("/diagnose");
-  const unreachable = (diagnosed.body?.data?.checks ?? []).find((entry) => entry.id === "connectivity") ?? null;
-  check("诊断能给出探测结论", diagnosed.status === 200, `${diagnosed.status}`);
-  await fault("none");
+  check("列表与诊断都不发 chat/completions", after.counts.chat === before.counts.chat,
+    `chat ${before.counts.chat} → ${after.counts.chat}`);
+  check("模型数来自 /v1/models", (await panel("/status")).body?.data?.models?.all?.length === 4,
+    `${(await panel("/status")).body?.data?.models?.all?.length}`);
+  const probeRoute = await panel("/diagnose/probe", { method: "POST", body: {} });
+  check("探测路由已不存在", probeRoute.status === 404, `${probeRoute.status}`);
 }
 
 console.log(`\n共 ${results.length} 项，失败 ${failures}`);

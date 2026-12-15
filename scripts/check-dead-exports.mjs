@@ -18,7 +18,6 @@ const ALLOWED = new Map([
   ["lib/index.js", "包入口：Config/name/inject 由 Cordis 读取"],
   ["lib/client.js", "浏览器模块：导出给宿主槽位与渲染脚本使用"],
   ["lib/adapter.js", "导出给测试：错误翻译与采样合并是纯函数，测试直接调用"],
-  ["lib/health.js", "导出给测试：failureIn 是纯函数"],
   ["lib/panel-store.js", "导出给测试：normalizeState 是纯函数"],
 ]);
 

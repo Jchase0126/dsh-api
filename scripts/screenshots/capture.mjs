@@ -38,8 +38,11 @@ const PAGES = ["panel-models", "panel-account", "panel-usage", "panel-recharge",
 
 mkdirSync(outDir, { recursive: true });
 
+// PLAYWRIGHT_EXECUTABLE lets a machine whose Playwright cache holds a different Chromium build
+// still take the shots (point it at /usr/bin/google-chrome); unset keeps the default download.
+const executable = process.env.PLAYWRIGHT_EXECUTABLE ?? "";
 const browser = cdp === ""
-  ? await chromium.launch()
+  ? await chromium.launch(executable === "" ? {} : { executablePath: executable })
   : await chromium.connectOverCDP(cdp);
 const context = cdp === "" ? await browser.newContext() : browser.contexts()[0] ?? await browser.newContext();
 

@@ -21,7 +21,6 @@ import { SessionStore } from "../lib/session.js";
 import { makeRoutes } from "../lib/routes.js";
 import { GatewayError, explainGatewayMessage, findSetCookie, isMaskedKey, maskSecret, readableMessage } from "../lib/util.js";
 import { buildFactTable, factsFromPricing, formatQuota, moneyFromStatus, parseContextTag, pricePerMTokens } from "../lib/pricing.js";
-import { probeOrder, reasonOf } from "../lib/health.js";
 import { pickToken, assertUsableKey } from "../lib/provision.js";
 import { resolveConfig } from "../lib/config.js";
 
@@ -115,7 +114,6 @@ function routesFor(worldParts, overrides = {}) {
       await worldParts.catalog.refreshPricing().catch(() => {});
       return count;
     },
-    probe: overrides.probe ?? (async () => ({ probed: [], failing: 0 })),
     siteStore: overrides.siteStore,
     recentStreams: () => [],
     logger: { info() {}, warn() {} },
@@ -412,22 +410,6 @@ group("[15] 价格与货币换算");
   equal("分组倍率", table.groupRatio.vip, 2);
 }
 
-group("[16] 健康探测");
-{
-  equal("错误归类：没渠道", reasonOf(JSON.stringify({ error: { message: "model_not_found" } }), 404), "站点没有配置这个模型的渠道");
-  equal("错误归类：余额", reasonOf(JSON.stringify({ error: { message: "insufficient balance" } }), 403), "余额不足");
-  equal("错误归类：密钥", reasonOf(JSON.stringify({ error: { message: "invalid token" } }), 401), "密钥无效");
-  equal("空体回落到状态码", reasonOf("", 500), "HTTP 500");
-  const models = [
-    { id: "pricey", ratio: 10 },
-    { id: "cheap", ratio: 0.5 },
-    { id: "painter", imageOut: true, ratio: 0.1 },
-    { id: "untagged" },
-  ];
-  equal("先探测便宜的，跳过出图模型", probeOrder(models, [], 3), ["cheap", "pricey", "untagged"]);
-  equal("置顶的排最前", probeOrder(models, ["pricey"], 2), ["pricey", "cheap"]);
-}
-
 group("[17] 密码加密只发密文");
 {
   const { generateKeyPairSync, privateDecrypt, constants: cryptoConstants } = await import("node:crypto");
@@ -679,14 +661,8 @@ group("[29] 适配器的纯函数");
 }
 }
 
-group("[30] 健康探测的失败识别与状态归一");
+group("[30] 面板存储的状态归一");
 {
-  const { failureIn } = await import("../lib/health.js");
-  equal("200 里的余额错误", failureIn(JSON.stringify({ error: { message: "insufficient balance" } })), "余额不足");
-  equal("200 里的密钥错误", failureIn(JSON.stringify({ success: false, message: "Invalid token" })), "密钥无效");
-  equal("正常回复不算失败", failureIn(JSON.stringify({ choices: [{ message: { content: "ok" } }] })), undefined);
-  equal("非 JSON 不算失败（交给状态码判断）", failureIn("<html>"), undefined);
-
   const { normalizeState, cleanIds, clampContext } = await import("../lib/panel-store.js");
   const state = normalizeState({ ids: ["a", 1, "  b  ", ""], contextOverrides: { x: 1e12, y: 10, z: 32000 }, defaultModelApplied: true, managedKeyId: 7 });
   equal("旧字段 ids 迁移到 visible", state.visible, ["a", "b"]);
@@ -727,33 +703,20 @@ group("[31] 修复过的坑：占位站点要能被识别出来（否则新装�
 
 group("[32] 修复过的坑：登录失败也要带回分步结果");
 {
-  const parts = await world();
   // provision() attaches `steps` to the error; the route used to serialise only {ok,error,code}, so
   // the panel showed one sentence and the user could not tell which step had already happened.
-  const error = new GatewayError("创建令牌失败：账号的令牌数量到上限了", { code: "key_create_failed" });
-  error.steps = [
-    { id: "account", label: "账号", ok: true, detail: "someone" },
-    { id: "key-create", label: "创建令牌", ok: false, detail: "上限" },
-  ];
-  const routes = routesFor(parts, {
-    probe: async () => { throw error; },
-  });
-  const call = caller(routes);
-  const response = await call("/api/dshapi/diagnose/probe", { method: "POST", body: {} });
-  equal("失败仍是 400", response.status, 400);
-  ok("steps 被转发到响应里", Array.isArray(response.body.steps) && response.body.steps.length === 2);
-  equal("第一步标成成功", response.body.steps[0].ok, true);
-  equal("失败步骤的 id 保留", response.body.steps[1].id, "key-create");
-}
-
-group("[33] 修复过的坑：没有令牌时探测报可读错误，不是 ReferenceError");
-{
   const parts = await world();
-  // `index.js` threw `GatewayError` without importing it: the user saw
-  // "GatewayError is not defined" from a button on the diagnostics page.
+  // The site's token cap is the real way this fails: no token called dsh exists, and creating one
+  // is refused. That is a provision failure with steps attached, reached through the sign-in route.
+  parts.fake.tokens = Array.from({ length: 30 }, (_, index) => ({
+    id: 100 + index, name: `other-${index}`, key: "k".repeat(48), group: "", status: 1,
+  }));
   const call = caller(routesFor(parts));
-  const response = await call("/api/dshapi/diagnose/probe", { method: "POST", body: {} });
-  ok("不吐内部标识符", !/is not defined/.test(String(response.body.error ?? "")));
+  const response = await call("/api/dshapi/auth", { method: "POST", body: { username: "user@example.com", password: "secret" } });
+  equal("失败是 400", response.status, 400);
+  ok("steps 被转发到响应里", Array.isArray(response.body.steps) && response.body.steps.length >= 2, JSON.stringify(response.body.steps));
+  equal("账号步骤成功", response.body.steps[0].ok, true);
+  ok("有失败的步骤", response.body.steps.some((step) => step.ok === false));
 }
 
 group("[34] 修复过的坑：复用来的令牌不能当成「插件自己建的」");
@@ -1226,7 +1189,7 @@ group("[46] 站点用反过来的词序说「模型没渠道」也要翻译");
   // matched `model … not found`, so this fell through to the generic branch and a Chinese user got
   // the raw English sentence with no idea that changing the model would fix it.
   const { describeStreamFailure } = await import("../lib/adapter.js");
-  const { GatewayError } = await import("../lib/health.js");
+  const { GatewayError } = await import("../lib/util.js");
   for (const said of [
     "the endpoint reported an error: channel not found for this model",
     "model lab-chat-pro not found",
@@ -1240,68 +1203,6 @@ group("[46] 站点用反过来的词序说「模型没渠道」也要翻译");
 }
 
 
-group("[47] 探测结果缓存：72 小时内不重复花钱");
-{
-  const { ProbeCache, PROBE_TTL_MS, isFresh } = await import("../lib/probe-cache.js");
-  const { mkdtemp, readFile } = await import("node:fs/promises");
-  const { tmpdir } = await import("node:os");
-  const { join } = await import("node:path");
-
-  equal("窗口是 72 小时", PROBE_TTL_MS, 72 * 60 * 60 * 1000);
-  ok("71 小时前的结果还算新", isFresh(Date.now() - 71 * 3600_000) === true);
-  ok("73 小时前的结果已经过期", isFresh(Date.now() - 73 * 3600_000) === false);
-
-  const dir = await mkdtemp(join(tmpdir(), "dshapi-probe-"));
-  const file = join(dir, "probe.json");
-  const cache = new ProbeCache({ path: () => file });
-  await cache.load();
-  equal("没有文件时没有缓存", cache.fresh(), undefined);
-
-  await cache.save(new Map([
-    ["broken", { ok: false, reason: "no channel", status: 404, at: Date.now() - 1000 }],
-    ["fine", { ok: true }],
-  ]));
-  const fresh = cache.fresh();
-  ok("失败的被记下来", fresh instanceof Map && fresh.has("broken"));
-  ok("成功的不占地方", fresh instanceof Map && !fresh.has("fine"));
-  equal("原因保留", fresh.get("broken").reason, "no channel");
-
-  // 换一个实例读盘，模拟重启
-  const again = new ProbeCache({ path: () => file });
-  await again.load();
-  ok("重启后还在", again.fresh()?.has("broken") === true);
-
-  // 过期
-  await again.load();
-  const stale = new ProbeCache({ path: () => file });
-  await stale.load();
-  stale.state.at = Date.now() - 73 * 3600_000;
-  equal("超时后视为没有缓存", stale.fresh(), undefined);
-
-  await again.clear();
-  const after = JSON.parse(await readFile(file, "utf8"));
-  equal("清掉后时间戳归零", after.at, 0);
-  equal("清掉后没有条目", Object.keys(after.verdicts).length, 0);
-}
-
-
-group("[48] 探测缓存接线：自动跳过、手动强制、重启沿用");
-{
-  // The behaviour was measured in the lab (probe → restart → no chat requests, verdicts kept);
-  // these assert the wiring that makes it true, because a future edit can silently drop one arm.
-  const { readFile } = await import("node:fs/promises");
-  const index = await readFile(new URL("../lib/index.js", import.meta.url), "utf8");
-
-  ok("probe 接受 force 与 signal", /const \{ force = false, signal \} = options;/.test(index));
-  ok("非强制且缓存新鲜时短路", /if \(!force && cached !== undefined\)/.test(index));
-  ok("成功探测后落盘", /probeCache\.save\(merged\)/.test(index));
-  ok("启动时载入判定", /probeCache\.load\(\)\.then\(\(\) => \{[\s\S]{0,120}setUnavailable\(cached\)/.test(index));
-  ok("手动按钮是强制路径", /probe: \(\) => probe\(\{ force: true \}\)/.test(index));
-  ok("自动探测不强制", /await probe\(\{ signal: controller\.signal \}\)/.test(index));
-  ok("登出/换站点/重建令牌会清缓存", (index + await readFile(new URL("../lib/routes.js", import.meta.url), "utf8")).match(/probeCache\?\.clear\?\.\(\)/g)?.length >= 3);
-}
-
-
 group("[49] 站点用认证码拒绝时要说人话");
 {
   // Measured on ai.svpai.net after a day of test logins: `409 {"code":"AUTH_SESSION_LIMIT",
@@ -1312,6 +1213,25 @@ group("[49] 站点用认证码拒绝时要说人话");
     ok(`${code} 有中文说明`, /[\u4e00-\u9fa5]/.test(said), said.slice(0, 30));
     ok(`${code} 不是英文状态词`, said !== "Conflict");
   }
+}
+
+
+group("[50] 不再对模型发任何探测请求");
+{
+  // The plugin used to send one `max_tokens: 1` chat completion per model to learn whether it
+  // answered. That costs credit, so it is gone: only the model list is read.
+  const { readFile } = await import("node:fs/promises");
+  const index = await readFile(new URL("../lib/index.js", import.meta.url), "utf8");
+  const routes = await readFile(new URL("../lib/routes.js", import.meta.url), "utf8");
+  const client = await readFile(new URL("../lib/client.js", import.meta.url), "utf8");
+
+  ok("没有探测路由", !/diagnose\/probe/.test(routes));
+  ok("没有定时探测", !/tickProbe|healthProbe/.test(index));
+  ok("index 里不发 chat/completions", !/chat\/completions/.test(index));
+  ok("面板没有探测按钮", !/探测一批|模型连通性/.test(client));
+
+  const { probeModel } = await import("../lib/health.js").catch(() => ({}));
+  equal("探测模块已不存在", probeModel, undefined);
 }
 
 report();

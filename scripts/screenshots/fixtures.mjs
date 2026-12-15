@@ -171,13 +171,6 @@ export const DIAGNOSE = {
     { id: "catalog", label: "模型目录", ok: true, detail: "10 个可选" },
     { id: "pricing", label: "价格与能力", ok: true, detail: "已从站点读取模型价格与上下文标签" },
     { id: "reach", label: "推理端点", ok: true, detail: "用这个密钥能列到模型" },
-    { id: "probe", label: "渠道连通性", ok: false, detail: "glm-5.4 探测不通：站点没有配置这个模型的渠道", tone: "warn" },
-  ],
-  probed: [
-    { id: "hy4-flash", ok: true, ms: 640 },
-    { id: "claude-haiku-5-5", ok: true, ms: 910 },
-    { id: "qwen3.8-flash", ok: true, ms: 720 },
-    { id: "glm-5.4", ok: false, reason: "站点没有配置这个模型的渠道", ms: 380 },
   ],
   // Oldest first: the adapter appends, and the panel reverses for display.
   streams: [
