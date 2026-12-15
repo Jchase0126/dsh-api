@@ -1234,4 +1234,38 @@ group("[50] 不再对模型发任何探测请求");
   equal("探测模块已不存在", probeModel, undefined);
 }
 
+
+group("[51] 换站点后，DSH 默认模型指向旧站模型时要自动修复");
+{
+  // Measured on a real relay switch: the profile had been pointed at another site, and DSH kept
+  // the old default `lab-chat-pro` — every new conversation failed with 「模型 X 在站点上没有配置
+  // 可用渠道」 because `applyDefaultModel` runs once and then never looked again.
+  const { nextDefaultModel } = await import("../lib/index.js");
+  const visible = [{ id: "a" }, { id: "b" }];
+
+  equal("首次安装：指向第一个可见模型", nextDefaultModel({ applied: false, visible })?.id, "a");
+  equal("已应用且模型还在：不动", nextDefaultModel({ applied: true, current: { provider: "newapi", model: "a" }, visible }), undefined);
+  equal("已应用但模型没了：改成当前可见的第一个",
+    nextDefaultModel({ applied: true, current: { provider: "newapi", model: "lab-chat-pro" }, visible })?.id, "a");
+  equal("用户选了别的 provider：不动",
+    nextDefaultModel({ applied: true, current: { provider: "deepseek-official", model: "x" }, visible }), undefined);
+  equal("读不到当前选择：不动", nextDefaultModel({ applied: true, visible }), undefined);
+  equal("目录为空：不动", nextDefaultModel({ applied: true, current: { provider: "newapi", model: "x" }, visible: [] }), undefined);
+
+  // The wiring: applyDefaultModel must actually read the host's current selection.
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../lib/index.js", import.meta.url), "utf8");
+  ok("会读 currentSelection", /service\.currentSelection\(\)/.test(source));
+  ok("用 nextDefaultModel 决策", /nextDefaultModel\(\{ applied, current, visible, known: all \}\)/.test(source));
+
+  // A model hidden by the user's allowlist is not "gone": it still exists on the site.
+  const all = [{ id: "a" }, { id: "hidden" }];
+  const visibleOnly = [{ id: "a" }];
+  equal("被隐藏的模型不触发修复",
+    nextDefaultModel({ applied: true, current: { provider: "newapi", model: "hidden" }, visible: visibleOnly, known: all }), undefined);
+  equal("站点真没这个模型才修",
+    nextDefaultModel({ applied: true, current: { provider: "newapi", model: "gone" }, visible: visibleOnly, known: all })?.id, "a");
+  ok("兼容没有 currentSelection 的宿主", /typeof service\.currentSelection === "function"/.test(source));
+}
+
 report();

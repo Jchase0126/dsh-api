@@ -79,6 +79,14 @@ const models = [
   { id: "lab-image", endpoints: ["image"], tags: ["绘画"], ratio: 1, context: 0 },
 ];
 
+/** Model ids served in the current fault mode: `renamed-models` swaps the catalogue, as a site switch does. */
+const activeModels = () => (fault === "renamed-models"
+  ? [
+    { id: "other-chat-pro", endpoints: ["openai"], tags: ["对话"], ratio: 1.5, context: 128000 },
+    { id: "other-chat-flash", endpoints: ["openai"], tags: ["对话"], ratio: 0.25, context: 64000 },
+  ]
+  : models);
+
 /** How many chat completions were requested. */
 const counts = { chat: 0, models: 0 };
 /** Raw chat request bodies, newest last — for comparing what the plugin actually sends per turn. */
@@ -96,6 +104,7 @@ const readsFault = (name) => fault === name;
 
 /** Everything except chat: the control plane the plugin drives. */
 function control(pathname, method, body, req, res) {
+  const models = activeModels();
   if (readsFault("down")) return { status: 503, body: "maintenance" };
   if (readsFault("html")) return { status: 200, body: "<!doctype html><html><body>not an api</body></html>", type: "text/html" };
   if (readsFault("badjson")) return { status: 200, body: "{" };
@@ -293,6 +302,7 @@ function control(pathname, method, body, req, res) {
 
 /** The OpenAI-compatible surface the adapter actually streams through. */
 function openai(pathname, method, body, req, res) {
+  const models = activeModels();
   if (readsFault("key-401")) return { status: 401, body: JSON.stringify({ error: { message: "Invalid token", type: "invalid_request_error" } }) };
 
   if (pathname === "/v1/models") {

@@ -2,6 +2,26 @@
 
 格式照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号照语义化版本。
 
+## 0.3.26
+
+**换站点后，DSH 的默认模型会自己修回来**
+
+缓存测试里撞上的：把 profile 指到另一个站点后，DSH 的默认模型还留在旧站点的模型 id 上
+（实测是 `lab-chat-pro`），于是每个新会话都报「模型 lab-chat-pro 在站点上没有配置可用渠道」，
+直到手动选一次模型。`applyDefaultModel` 有「只做一次」的标记，之后再也不看当前选择。
+
+现在 `applyDefaultModel` 每次都会读宿主的 `agentDefaultModel.currentSelection()`：
+
+- 还没应用过 → 照旧指向第一个可见模型；
+- 已应用、且当前选择仍是本网关的模型、但该模型已不在站点目录里（换了站点或模型下架）→
+  自动改到当前可见的第一个；
+- 用户自己选了别的 provider → 不动；
+- 模型还在目录里、只是被用户隐藏（allowlist）→ 不动（隐藏不等于不存在）；
+- 宿主没有 `currentSelection`（旧宿主）→ 退回原来「只做一次」的行为。
+
+实测：假站点把模型 id 从 `lab-*` 换成 `other-*` 后触发刷新，默认模型自动从 `lab-chat-pro` 变成
+`other-chat-pro`；断言 443 → **454**。
+
 ## 0.3.25
 
 **不再探测模型：只读站点给的模型列表，不对模型发任何请求**
