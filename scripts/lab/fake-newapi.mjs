@@ -79,8 +79,11 @@ const models = [
   { id: "lab-image", endpoints: ["image"], tags: ["绘画"], ratio: 1, context: 0 },
 ];
 
-/** How many chat completions were requested — the number the probe cache exists to keep down. */
+/** How many chat completions were requested. */
 const counts = { chat: 0, models: 0 };
+/** Raw chat request bodies, newest last — for comparing what the plugin actually sends per turn. */
+const requests = [];
+const RECORDED = 60;
 
 const mask = (key) => `${key.slice(0, 5)}${"*".repeat(10)}${key.slice(-4)}`;
 const envelope = (data, extra = {}) => JSON.stringify({ success: true, message: "", data, ...extra });
@@ -400,6 +403,11 @@ const server = createServer((req, res) => {
     res.end(JSON.stringify({ fault }));
     return;
   }
+  if (pathname === "/__requests") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(requests));
+    return;
+  }
   if (pathname === "/__state") {
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ fault, counts, account, tokens: tokens.map((t) => ({ id: t.id, name: t.name })), models: models.map((m) => m.id) }));
@@ -414,6 +422,7 @@ const server = createServer((req, res) => {
     nextTokenId = 12;
     revoked.clear();
     res.writeHead(200, { "Content-Type": "application/json" });
+    requests.length = 0;
     res.end(JSON.stringify({ ok: true }));
     return;
   }
@@ -443,6 +452,8 @@ const server = createServer((req, res) => {
       if (direct !== null) { respond(direct); return; }
       if (pathname === "/v1/chat/completions" && method === "POST") {
         counts.chat += 1;
+        requests.push({ at: Date.now(), body });
+        if (requests.length > RECORDED) requests.shift();
         if (readsFault("key-401")) { respond({ status: 401, body: JSON.stringify({ error: { message: "Invalid token" } }) }); return; }
         if (readsFault("down")) { respond({ status: 503, body: "maintenance" }); return; }
         if (body?.stream === false) {

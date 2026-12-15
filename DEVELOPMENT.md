@@ -82,6 +82,7 @@ node test/edges.mjs 2>&1 | tail -40
 node scripts/lab/fake-newapi.mjs --port 8899          # 假 New API
 npm run lab                                           # 面板 + 路由的场景矩阵（51 项）
 node scripts/lab/adapter-check.mjs                    # 流式故障：断流 / 首字前失败 / 模型没渠道 / 令牌失效
+node scripts/lab/cache-prefix.mjs                     # 缓存友好前缀：system/tools 哈希一致、消息纯追加
 ```
 
 `DSHAPI_LAB` 指假站点，`DSHAPI_PANEL` / `DSHAPI_TOKEN` 指被测的 DSH 实例。故障清单在
