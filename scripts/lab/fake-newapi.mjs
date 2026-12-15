@@ -30,7 +30,8 @@
  *   zero-balance          the account has 0 quota
  *   no-models             the catalogue is empty
  *   model-gone            chat answers 404 for a model the catalogue lists
- *   redeem-bad            redemption answers success:false
+ *   redeem-bad            redemption answers success:false (the switch stays on)
+ *   redeem-off            the site turns redemption off entirely
  *   redeem-null           redemption succeeds but reports no amount
  *   reset-unavailable     password reset is not configured on the site
  *   reset-bad-token       reset link rejected
@@ -119,7 +120,7 @@ function control(pathname, method, body, req, res) {
         quota_display_type: display,
         usd_exchange_rate: 7.3,
         register_enabled: !readsFault("register-off"),
-        enable_redemption: !readsFault("redeem-bad"),
+        enable_redemption: !readsFault("redeem-off"),
         price: 1,
         server_address: `http://127.0.0.1:${port}`,
       }),
@@ -243,7 +244,7 @@ function control(pathname, method, body, req, res) {
   if (pathname === "/api/user/topup/info") {
     return {
       body: envelope({
-        enable_redemption: !readsFault("redeem-bad"),
+        enable_redemption: !readsFault("redeem-off"),
         min_topup: 1,
         amount_options: [1, 5, 10, 20, 50, 100],
         pay_methods: [{ name: "微信支付", type: "wxpay" }],

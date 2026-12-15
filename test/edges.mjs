@@ -734,6 +734,20 @@ group("[34] 修复过的坑：复用来的令牌不能当成「插件自己建�
   const removed = await call("/api/dshapi/key/delete", { method: "POST", body: {} });
   equal("删除按钮拒绝操作非自建令牌", removed.status, 400);
   equal("站点上的令牌还在", parts.fake.tokens.length, 1);
+
+  // The same rule on the "重建令牌" route: it reuses when a same-named token exists, and reusing
+  // must drop any earlier ownership record. Left in place, the delete button would aim at a token
+  // the account — not the plugin — owns.
+  const parts2 = await world();
+  parts2.panel.patchState?.({ managedKeyId: 99 });
+  parts2.fake.tokens.push({ id: 7, name: "dsh", key: "k".repeat(48), group: "", status: 1 });
+  const call2 = caller(routesFor(parts2));
+  await call2("/api/dshapi/auth", { method: "POST", body: { username: "user@example.com", password: "secret" } });
+  // force a recorded ownership the way an earlier provisioning run would have
+  await parts2.panel.setManagedKeyId(7);
+  const key = await call2("/api/dshapi/key", { method: "POST", body: {} });
+  equal("重建令牌复用已有令牌", key.body?.data?.reused, true);
+  equal("复用时清掉旧的归属记录", parts2.panel.managedKeyId(), undefined);
 }
 
 group("[35] 修复过的坑：站点地址能在面板里改（不必编辑 YAML）");

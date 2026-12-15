@@ -311,4 +311,17 @@ group("[8e] 「只留第一个」保留的是屏幕上第一个");
   ok("空列表也不会写出空 allowlist 的怪状态", /keep === undefined \? \[\] : \[keep\.id\]/.test(source));
 }
 
+
+group("[8f] 复用的令牌不能被当成插件建的来删");
+{
+  // Measured in the browser against the fake site: after logging in with an account that already
+  // had a token named `dsh`, the 「删掉插件建的令牌」 button was enabled — clicking it confirmed
+  // and only then toasted 「这个插件没有记录自己创建过令牌，不能替你删」. A dead-end button.
+  const source = await import("node:fs/promises").then((fs) =>
+    fs.readFile(new URL("../lib/client.js", import.meta.url), "utf8"));
+  ok("按 panel.managedKeyId 判断归属", /const ownsKey = Number\.isFinite\(Number\(safeState\.panel && safeState\.panel\.managedKeyId\)\)/.test(source));
+  ok("按钮的 disabled 跟着 ownsKey", /disabled: pending \|\| !safeState\.hasKey \|\| !ownsKey/.test(source));
+  ok("禁用时说明原因", /不是插件建的|复用账号里已有/.test(source));
+}
+
 report();

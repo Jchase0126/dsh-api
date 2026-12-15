@@ -145,6 +145,8 @@ export const STATUS = {
     pinned: ["claude-sonnet-5"],
     contextOverrides: { "claude-sonnet-5-5": 200000 },
     defaultModelApplied: false,
+    // The screenshot's token is one the plugin created, so the delete button is available.
+    managedKeyId: 7,
   },
   feedbackEmail: "pscly@outlook.com",
   // Where the sign-in screen's 忘记密码 link points; the real status derives it from apiBase.

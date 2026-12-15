@@ -356,6 +356,26 @@ await fault("none");
   check("探测路由已不存在", probeRoute.status === 404, `${probeRoute.status}`);
 }
 
+section("[27] 兑换被拒 vs 站点关了兑换：界面要分得清");
+await fault("none");
+{
+  // The fake used to make `redeem-bad` also disable the switch, so the panel never showed the input
+  // and a redeeming failure could not be exercised through the UI. These two are now separate.
+  await signIn();
+  await fault("redeem-bad");
+  const topupBad = await panel("/topup");
+  check("兑换被拒时开关仍是开的", topupBad.body?.data?.info?.enable_redemption === true,
+    String(topupBad.body?.data?.info?.enable_redemption));
+  const redeem = await panel("/topup/redeem", { method: "POST", body: { code: "nope" } });
+  check("兑换被拒返回 4xx", redeem.status >= 400 && redeem.status < 500, `${redeem.status}`);
+
+  await fault("redeem-off");
+  const topupOff = await panel("/topup");
+  check("站点关了兑换时开关是关的", topupOff.body?.data?.info?.enable_redemption === false,
+    String(topupOff.body?.data?.info?.enable_redemption));
+  await fault("none");
+}
+
 console.log(`\n共 ${results.length} 项，失败 ${failures}`);
 if (failures > 0) {
   console.log("失败项：");
