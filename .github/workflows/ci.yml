@@ -1,5 +1,3 @@
-# Everything here runs offline: the fake New API server in test/fake-world.mjs answers the routes,
-# so a red build means the plugin is wrong, never that a relay was down.
 name: ci
 
 on:
@@ -11,38 +9,39 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
-        node: [22, 24]
+        include:
+          - node: '22.x'
+            dsh: '0.2.2-rc.5'
+          - node: '24.x'
+            dsh: '0.3.0-rc.3'
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+          cache: npm
 
-      - name: 安装依赖
-        run: npm install --ignore-scripts --legacy-peer-deps
-
-      - name: 链接宿主包（测试要用 dsh-llm 等 peer 依赖）
-        # A DSH installed beside this package hoists its dependencies to node_modules/@deepseek-ai,
-        # so no DSH_PACKAGES override is needed; the script probes that location first.
+      # Share the host's class identities, just as DSH's plugin loader does.
+      - name: Install dependencies and link the selected DSH
         run: |
-          npm install --no-save --ignore-scripts @deepseek-ai/dsh@0.2.2-rc.5
-          node scripts/link-host.mjs
+          npm ci --no-audit --no-fund --ignore-scripts --legacy-peer-deps
+          npm install --prefix "$RUNNER_TEMP/host" --ignore-scripts --no-audit --no-fund "@deepseek-ai/dsh@${{ matrix.dsh }}"
+          DSH_PACKAGES="$RUNNER_TEMP/host/node_modules/@deepseek-ai" node scripts/link-host.mjs
 
-      - name: 静态检查
+      - name: Check source and package
         run: |
-          node scripts/check-unused.mjs
+          find lib test scripts -type f \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
           node scripts/check-dead-exports.mjs
+          node scripts/check-identity.mjs
           node scripts/check-links.mjs
+          node scripts/check-pack.mjs
 
-      - name: 离线测试（面板渲染与适配器都必须真的跑）
+      - name: Offline regression tests
         env:
-          DSHAPI_REQUIRE_CLIENT: "1"
-          DSHAPI_REQUIRE_HOST: "1"
-        run: npm install --no-save --ignore-scripts react@18 react-dom@18 && node test/all.mjs
-
-      - name: 打包清单
-        run: node scripts/check-pack.mjs
+          DSHAPI_REQUIRE_CLIENT: '1'
+          DSHAPI_REQUIRE_HOST: '1'
+        run: npm test

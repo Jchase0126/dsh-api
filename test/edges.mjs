@@ -203,11 +203,11 @@ group("[5] 面板路由的守卫");
   const parts = await world();
   const routes = routesFor(parts);
   const call = caller(routes);
-  const crossSite = await call("/api/dshapi/status", { origin: "https://evil.example.com", remoteAddress: "10.0.0.9" });
+  const crossSite = await call("/api/dshapi/status", { origin: "https://evil.example.com", remoteAddress: "192.0.2.9" });
   equal("跨站读写被拒", crossSite.status, 403);
   equal("错误码", crossSite.body.code, "cross_origin");
 
-  const sameOriginRemote = await call("/api/dshapi/status", { origin: "https://relay.example.com", remoteAddress: "10.0.0.9" });
+  const sameOriginRemote = await call("/api/dshapi/status", { origin: "https://relay.example.com", remoteAddress: "192.0.2.9" });
   equal("同源的远程浏览器被允许", sameOriginRemote.status, 200);
 
   const loopbackNoOrigin = await call("/api/dshapi/status", { origin: undefined });
@@ -487,7 +487,7 @@ group("[21] 修复过的坑：跨站 POST 不能借 loopback 混过去");
   const upper = await call("/api/dshapi/logout", { method: "POST", body: {}, contentType: "Application/JSON; charset=utf-8" });
   equal("大小写不同的合法类型被接受", upper.status, 200);
 
-  const crossFetch = await call("/api/dshapi/status", { origin: "https://evil.example.com", remoteAddress: "10.0.0.9" });
+  const crossFetch = await call("/api/dshapi/status", { origin: "https://evil.example.com", remoteAddress: "192.0.2.9" });
   equal("Sec-Fetch-Site 不可伪造，但跨站 Origin 同样被拒", crossFetch.status, 403);
 }
 
@@ -1012,11 +1012,11 @@ group("[40] 修复过的坑：重置只能发到邮箱，不能是用户名");
   matches("没设密码时指向邮件里的密码", /邮件.*密码|新密码的邮件/, reset.body.data.message);
 }
 
-group("[19] 默认模型开关默认打开（否则装完直接聊天报 MISSING_CREDENTIAL）");
+group("[19] 未经同意不改默认模型");
 {
   const { resolveConfig } = await import("../lib/config.js");
   const plain = resolveConfig({ apiBase: "https://relay.example.com" }, "p");
-  equal("默认开启", plain.autoDefaultModel, true);
+  equal("默认关闭", plain.autoDefaultModel, false);
   const off = resolveConfig({ apiBase: "https://relay.example.com", autoDefaultModel: false }, "p");
   equal("可以关掉", off.autoDefaultModel, false);
 }
@@ -1249,37 +1249,72 @@ group("[50] 不再对模型发任何探测请求");
 }
 
 
-group("[51] 换站点后，DSH 默认模型指向旧站模型时要自动修复");
+group("[51] 仅显式 opt-in 且没有任何选择时允许填空");
 {
-  // Measured on a real relay switch: the profile had been pointed at another site, and DSH kept
-  // the old default `lab-chat-pro` — every new conversation failed with 「模型 X 在站点上没有配置
-  // 可用渠道」 because `applyDefaultModel` runs once and then never looked again.
   const { nextDefaultModel } = await import("../lib/index.js");
   const visible = [{ id: "a" }, { id: "b" }];
+  equal("显式开关开启且没有选择", nextDefaultModel({ applied: false, visible })?.id, "a");
+  for (const current of [{ provider: "newapi", model: "gone" }, { provider: "other", model: "x" }]) {
+    for (const applied of [true, false]) {
+      equal("不替换已有选择或擅自更改费用", nextDefaultModel({ applied, current, visible }), undefined);
+    }
+  }
+  equal("只填一次", nextDefaultModel({ applied: true, visible }), undefined);
+  equal("目录为空", nextDefaultModel({ applied: false, visible: [] }), undefined);
+}
 
-  equal("首次安装：指向第一个可见模型", nextDefaultModel({ applied: false, visible })?.id, "a");
-  equal("已应用且模型还在：不动", nextDefaultModel({ applied: true, current: { provider: "newapi", model: "a" }, visible }), undefined);
-  equal("已应用但模型没了：改成当前可见的第一个",
-    nextDefaultModel({ applied: true, current: { provider: "newapi", model: "lab-chat-pro" }, visible })?.id, "a");
-  equal("用户选了别的 provider：不动",
-    nextDefaultModel({ applied: true, current: { provider: "deepseek-official", model: "x" }, visible }), undefined);
-  equal("读不到当前选择：不动", nextDefaultModel({ applied: true, visible }), undefined);
-  equal("目录为空：不动", nextDefaultModel({ applied: true, current: { provider: "newapi", model: "x" }, visible: [] }), undefined);
+group("[52] 跨页旧状态和重复兑换都在站点写入前被拒绝");
+{
+  const parts = await world();
+  const call = caller(routesFor(parts));
+  const post = (route, body) => call(`/api/dshapi${route}`, { method: "POST", body });
+  const login = { username: "user", password: "secret" };
+  const code = "GOOD-CODE";
+  equal("旧站登录拒绝", (await post("/auth", { ...login, expectedBase: "https://previous.invalid" })).status, 409);
+  equal("旧站密码未发出", parts.fake.calls.filter((row) => row.path === "/api/user/login").length, 0);
+  equal("本站登录", (await post("/auth", { ...login, expectedBase: SITE })).status, 200);
+  const id = (await parts.session.read()).userId;
+  equal("其他账号的提交拒绝", (await post("/topup/redeem", { code, expectedUserId: -1 })).status, 409);
+  equal("切换账号后旧页不能提取密钥", (await post("/key/reveal", { expectedUserId: -1 })).status, 409);
+  let start;
+  let finish;
+  const started = new Promise((resolve) => { start = resolve; });
+  const gate = new Promise((resolve) => { finish = resolve; });
+  const redeem = parts.gateway.redeem.bind(parts.gateway);
+  let writes = 0;
+  parts.gateway.redeem = async (...args) => {
+    if (writes++ === 0) { start(); await gate; }
+    return redeem(...args);
+  };
+  const first = post("/topup/redeem", { code, expectedUserId: id });
+  await Promise.race([started, first]);
+  const duplicate = await post("/topup/redeem", { code });
+  const logout = await post("/logout", {});
+  finish();
+  equal("首笔兑换成功", (await first).status, 200);
+  equal("重复请求被拒绝", duplicate.status, 409);
+  equal("兑换时禁止交错退出", logout.status, 409);
+  equal("站点只收到一次兑换提交", writes, 1);
+}
 
-  // The wiring: applyDefaultModel must actually read the host's current selection.
-  const { readFile } = await import("node:fs/promises");
-  const source = await readFile(new URL("../lib/index.js", import.meta.url), "utf8");
-  ok("会读 currentSelection", /service\.currentSelection\(\)/.test(source));
-  ok("用 nextDefaultModel 决策", /nextDefaultModel\(\{ applied, current, visible, known: all \}\)/.test(source));
-
-  // A model hidden by the user's allowlist is not "gone": it still exists on the site.
-  const all = [{ id: "a" }, { id: "hidden" }];
-  const visibleOnly = [{ id: "a" }];
-  equal("被隐藏的模型不触发修复",
-    nextDefaultModel({ applied: true, current: { provider: "newapi", model: "hidden" }, visible: visibleOnly, known: all }), undefined);
-  equal("站点真没这个模型才修",
-    nextDefaultModel({ applied: true, current: { provider: "newapi", model: "gone" }, visible: visibleOnly, known: all })?.id, "a");
-  ok("兼容没有 currentSelection 的宿主", /typeof service\.currentSelection === "function"/.test(source));
+group("[53] 正在加载的旧用量不能回到退出后的面板");
+{
+  const parts = await world();
+  const call = caller(routesFor(parts));
+  await call("/api/dshapi/auth", { method: "POST", body: { username: "user", password: "secret" } });
+  let start;
+  let finish;
+  const started = new Promise((resolve) => { start = resolve; });
+  const gate = new Promise((resolve) => { finish = resolve; });
+  parts.gateway.logs = async () => { start(); await gate; return { items: [{ model_name: "old-private-model" }] }; };
+  const reading = call("/api/dshapi/usage");
+  await Promise.race([started, reading]);
+  const logout = await call("/api/dshapi/logout", { method: "POST", body: {} });
+  finish();
+  const result = await reading;
+  equal("退出成功", logout.status, 200);
+  equal("旧响应拒绝", result.status, 409);
+  ok("没有旧账号记录", !JSON.stringify(result.body).includes("old-private-model"));
 }
 
 report();

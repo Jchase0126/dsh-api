@@ -1,9 +1,9 @@
 {
   "screenshots": [
     "assets/screenshots/models.png",
-    "assets/screenshots/account.png",
     "assets/screenshots/usage.png",
     "assets/screenshots/recharge.png",
+    "assets/screenshots/account.png",
     "assets/screenshots/diagnose.png"
   ]
 }

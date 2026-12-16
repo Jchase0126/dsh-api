@@ -25,7 +25,7 @@ OpenAI 的网关"在控制面上差别很大，而差别正好是这类插件最
 | GET | `/api/user/self` | 账号资料 | `quota` / `used_quota` / `request_count` / `group` |
 | GET | `/api/user/self/groups` | 可用分组与倍率 | `{default:{desc,ratio}}` |
 | GET | `/api/user/models` | 账号可用的模型 id | 不需要 API Key，比 `/v1/models` 便宜 |
-| GET | `/api/token/?p=0&size=100` | 令牌列表 | **`key` 是掩码**，`Order("id desc")` |
+| GET | `/api/token/?p=1&page_size=100&size=100` | 令牌列表 | **`key` 是掩码**，`Order("id desc")` |
 | POST | `/api/token/:id/key` | 取令牌明文 | 限流；返回 `{key}` |
 | POST | `/api/token/` | 新建令牌 | 只回 `{success:true}`，**不回 key，也不回 id** |
 | DELETE | `/api/token/:id` | 删令牌 | |
@@ -53,13 +53,10 @@ OpenAI 的网关"在控制面上差别很大，而差别正好是这类插件最
 | `cache_ratio` | 缓存命中价格 = 输入价 × 该值 |
 | `quota_type` | `0` 按 token，`1` 按次（此时 `model_price` 是每次的价格） |
 
-`quota_per_unit` 默认 500000，也就是说 `ratio: 1` 等于每 1M token 2 美元。这个换算在本站上被
-`claude-sonnet-5`（`ratio: 7.3` → 每 1M 输入 $14.6）验证过。
+## 如何核对价格
 
-## 为什么会话会"莫名其妙失效"
+先用实际令牌分组匹配 `group_ratio`，缺少令牌分组才参考账号分组。无法匹配时按基础价展示。缺少可信单价的模型不应报为免费。
 
-三个坑，都在代码里有对应处理：
+按量模型每百万输入的基础价为 `1,000,000 × model_ratio ÷ quota_per_unit`，输出另乘 `completion_ratio`。按次模型用 `model_price`。展示时应用可用的分组倍率和站点货币规则。`TOKENS` 模式保留原始额度单位。历史账单和剩余额度已经过站点结算，不能再乘费率。
 
-1. **access token 只有 15 分钟**。存下来不管它，插件会在 15 分钟后永远显示"未登录"。→ 到期前 2 分钟续期。
-2. **刷新会轮换 cookie**。并发的两个请求各自续期，后一个存的 cookie 已经被前一个作废。→ 续期串行化，401 时加入进行中的那次。
-3. **刷新需要正确的 `Origin`**。反代或内网地址会让站点回 403，看起来像"令牌坏了"。→ 单独的错误码与提示：改站点地址。
+管理接口使用单次超时和会话续期。需要重新授权时请回登录页。令牌创建、删除、兑换等写操作不会在未确认结果时自动重放。

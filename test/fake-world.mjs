@@ -625,7 +625,7 @@ export async function tempHome() {
 
 /** A host context good enough for `apply()`: services by name, effects tracked for disposal. */
 export function fakeHost({ credentials, extra = {} } = {}) {
-  const services = new Map([["credentials", credentials]]);
+  const services = new Map([["credentials", credentials], ["connection", { admit: () => ({ peer: { id: "test-peer" } }) }]]);
   for (const [name, value] of Object.entries(extra)) services.set(name, value);
   const effects = [];
   const warnings = [];

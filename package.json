@@ -1,7 +1,7 @@
 {
   "name": "dsh-apis",
-  "version": "0.3.27",
-  "description": "AI Gateway for DeepSeek Harness (DSH): connect any OpenAI-compatible relay with one site sign-in, get a working token automatically, and keep models, prices, context windows, quota, usage and diagnostics in one console.",
+  "version": "0.3.28",
+  "description": "New API 中转站 for DeepSeek Harness (DSH) · 接入 SVP AI 或自建 New API，管理令牌、模型与分组价格，查看额度和用量。同步目录、诊断不发起推理。",
   "type": "module",
   "license": "GPL-3.0-only",
   "main": "./lib/index.js",
@@ -16,6 +16,7 @@
     "scripts/verify-live.mjs",
     "lib",
     "assets/icon.svg",
+    "assets/screenshots",
     "cordis.patch.yml",
     "docs",
     "locale",
@@ -47,10 +48,10 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": ">=4.1.0 <5.0.0",
-    "@deepseek-ai/dsh-credentials": ">=0.2.2-rc.1 <0.3.0",
-    "@deepseek-ai/dsh-llm": ">=0.2.2-rc.1 <0.3.0",
-    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.1 <0.3.0",
-    "@deepseek-ai/dsh-web": ">=0.2.2-rc.1 <0.3.0"
+    "@deepseek-ai/dsh-credentials": ">=0.2.2-rc.1 <0.3.0 || >=0.2.3-alpha.4 <0.3.0 || >=0.3.0-rc.1 <0.3.0",
+    "@deepseek-ai/dsh-llm": ">=0.2.2-rc.1 <0.3.0 || >=0.2.3-alpha.4 <0.3.0 || >=0.3.0-rc.1 <0.3.0",
+    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.1 <0.3.0 || >=0.2.3-alpha.4 <0.3.0 || >=0.3.0-rc.1 <0.3.0",
+    "@deepseek-ai/dsh-web": ">=0.2.2-rc.1 <0.3.0 || >=0.2.3-alpha.4 <0.3.0 || >=0.3.0-rc.1 <0.3.0"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh-tools": {
@@ -69,7 +70,7 @@
     "react-dom": "^18.3.1"
   },
   "scripts": {
-    "test": "node scripts/check-unused.mjs && node test/all.mjs",
+    "test": "node scripts/check-unused.mjs && node test/all.mjs && node --test test/safety.mjs",
     "test:smoke": "node test/smoke.mjs",
     "test:edges": "node test/edges.mjs",
     "test:client": "node test/client-load.mjs",
@@ -94,7 +95,6 @@
     "deepseek-harness",
     "newapi",
     "new-api",
-    "one-api",
     "relay",
     "gateway",
     "llm",
@@ -103,7 +103,10 @@
     "model-router",
     "balance",
     "recharge",
-    "quota"
+    "quota",
+    "svp-ai",
+    "svpai",
+    "中转站"
   ],
   "publishConfig": {
     "access": "public",

@@ -155,7 +155,7 @@ group("[5] 已登录时首屏显示钱与模型");
   ok("显示余额", result.html.includes("¥16.84"));
   ok("显示账号", result.html.includes("example-user"));
   ok("显示价格", result.html.includes("¥14.60"));
-  ok("显示上下文标签", result.html.includes("1M 上下文"));
+  ok("显示上下文标签", result.html.includes("1M 上下文") && result.html.includes("上下文窗口"));
   ok("显示窗口来源", result.html.includes("站点标签"));
 }
 
@@ -314,14 +314,50 @@ group("[8e] 「只留第一个」保留的是屏幕上第一个");
 
 group("[8f] 复用的令牌不能被当成插件建的来删");
 {
-  // Measured in the browser against the fake site: after logging in with an account that already
-  // had a token named `dsh`, the 「删掉插件建的令牌」 button was enabled — clicking it confirmed
-  // and only then toasted 「这个插件没有记录自己创建过令牌，不能替你删」. A dead-end button.
-  const source = await import("node:fs/promises").then((fs) =>
-    fs.readFile(new URL("../lib/client.js", import.meta.url), "utf8"));
-  ok("按 panel.managedKeyId 判断归属", /const ownsKey = Number\.isFinite\(Number\(safeState\.panel && safeState\.panel\.managedKeyId\)\)/.test(source));
-  ok("按钮的 disabled 跟着 ownsKey", /disabled: pending \|\| !safeState\.hasKey \|\| !ownsKey/.test(source));
-  ok("禁用时说明原因", /不是插件建的|复用账号里已有/.test(source));
+  const { exported } = loadClient();
+  for (const id of [undefined, null, false, true, "", 0, -1, 3.14, "2", 2 ** 53, 1, 7]) {
+    const result = render(React.createElement(exported.AccountTab, {
+      state: { hasKey: true, keyMasked: "sk-abc…xyz", panel: { managedKeyId: id } },
+      steps: [], pending: false,
+    }));
+    const name = typeof id + " " + String(id);
+    ok("渲染账号页 " + name, result.ok);
+    const button = (result.html ?? "").match(/<button\b([^>]*)>[^<]*(?:删除|删掉)插件[^<]*令牌<\/button>/);
+    ok("能定位删除令牌操作 " + name, Boolean(button));
+    const valid = Number.isSafeInteger(id) && id > 0;
+    equal("按已记录的正整数决定能否删除 " + name, /\bdisabled\b/.test(button?.[1] ?? ""), !valid);
+    if (!valid) ok("复用时给出解释 " + name, /复用|已有令牌|非插件创建/.test(result.html));
+  }
+}
+
+group("[9] 用量使用本地日历，保留空缺、调整、零费用以及未知");
+{
+  const { exported } = loadClient();
+  const today = new Date();
+  const at = (offset) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset, 12).getTime() / 1000;
+  const view = (daily, extra = {}) => render(React.createElement(exported.UsageTab, {
+    usage: { ...USAGE, logs: { items: [] }, daily, ...extra },
+  })).html ?? "";
+  const html = view([
+    { created_at: at(-14), quota: 9000000 }, { created_at: at(1), quota: 9000000 },
+    { created_at: at(-13), quota: 500000 }, { created_at: at(-12), quota: 0 },
+    { created_at: at(-3), quota: -500000 }, { created_at: at(0), quota: 1000000 },
+    { created_at: at(0) * 1000, quota: 500000 },
+  ]);
+  const states = [...html.matchAll(/data-status="([a-z]+)"/g)].map((m) => m[1]);
+  equal("14 个日历槽", states.length, 14);
+  equal("首日", states[0], "positive");
+  equal("零费用", states[1], "zero");
+  equal("缺天", states[2], "empty");
+  equal("负数调整", states[10], "negative");
+  equal("今天", states[13], "positive");
+  equal("只有两天有正费用", (html.match(/class="da-bar"/g) ?? []).length, 2);
+  ok("合并同日的秒与毫秒记录，合计排除窗口外记录", /合计 ¥3\.00/.test(html));
+  ok("每日记录能逐日查阅", /<details/.test(html) && /按日明细/.test(html) && /无记录/.test(html) && /-¥1\.00/.test(html));
+  ok("真正的空记录", /暂无消耗记录/.test(view([])));
+  ok("汇总缺失时保留暂不可查", /暂不可查/.test(view([], { dailyAvailable: false })));
+  const invalid = view([{ created_at: at(0), quota: 100 }, { created_at: at(-2), quota: null }]);
+  ok("部分日期不完整时不显示误导的汇总", /暂不可查/.test(invalid) && !/合计 ¥/.test(invalid));
 }
 
 report();

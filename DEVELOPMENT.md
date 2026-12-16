@@ -1,15 +1,13 @@
 # 开发说明
 
-这个仓库是 `dsh-api`：把任意 OpenAI 兼容中转站接进 DSH 的 AI 网关插件。它从一个可替换骨架
-起步，所以「换网关」比「改网关」更省事——但也因此，上层的每一层都得能被独立测试。
-
+仓库名为 `dsh-api`，npm 包名为 `dsh-apis`，provider 为 `newapi`。接入站点需要 New API 管理协议。
 
 ## 一分钟上手
 
 ```sh
-npm install --ignore-scripts --legacy-peer-deps   # 必须是第一步
+npm ci --ignore-scripts --legacy-peer-deps   # 必须是第一步
 node scripts/link-host.mjs        # 再链宿主包（peer 依赖，测试要用）
-npm test                          # 静态检查 + 三个测试文件，全部离线
+npm test                          # 含 test/safety.mjs 的离线回归
 ```
 
 > 顺序不能反：`npm install` 会把 `node_modules` 里手工建的软链当垃圾清掉，先 link 后 install
@@ -32,7 +30,7 @@ dsh plugin --profile <你的 profile> add $PWD
     apiBase: "https://your-newapi.example.com"
 ```
 
-> `id` 是**包内条目 id**（`llm-dshapi`），不是包名 `dsh-api`，也不是 provider 名 `newapi`。
+> `id` 是**包内条目 id**（`llm-dshapi`），不是包名 `dsh-apis`，也不是 provider 名 `newapi`。
 > 写错**不会报错**——补丁被静默忽略，插件继续用默认值。改完务必验一下：
 >
 > ```sh
@@ -52,6 +50,12 @@ dsh plugin --profile <你的 profile> add $PWD
 | `lib/panel-store.js` | 可见列表、置顶、窗口覆盖 | 不动 |
 | `lib/client.js` | 浏览器面板（宿主槽位 + React） | 不动 |
 | `lib/gateways/<名>/` | 登录、令牌、模型、充值 | **只动这里** |
+
+## 费用边界
+
+使用独立的 `HOME` 和 `DSH_HOME`。CI 通过 `DSH_PACKAGES` 链接独立的 DSH。`test/safety.mjs` 验证同步、重试、本地标题、账户切换、分组价格与主机身份。安装测试使用模拟服务并统计请求数。只看目录不得产生推理请求。
+
+`npm run verify:live` 默认登录 `DSHAPI_SITE`（未指定时为 `https://ai.svpai.net`），检查专用账号的已有 `dsh` 令牌和目录，不会创建令牌。需要用户提供 `DSHAPI_USER` 和 `DSHAPI_PASSWORD`。不要将密码写入命令历史或项目文件。只有同时设置 `DSHAPI_MODEL` 与 `DSHAPI_ALLOW_BILLABLE=1` 才会主动发起一次可能收费的对话。
 
 ## 测试怎么写
 
