@@ -14,6 +14,8 @@ dsh plugin --profile web add dsh-apis@latest
 
 在已有的 profile 上运行 `dsh plugin --profile web list dsh-apis dsh-sub2api --depth 0`，可核对这两个包的本地版本。面板与命令显示的版本不一致时，请检查是否连到了另一台设备、另一个 profile，或仍在运行的旧进程。
 
+**安装后仍显示旧版？** 部分 DSH 使用的 pnpm 会等待新包发布满 24 小时，期间 `@latest` 可能仍选中上一版。建议保留校验设置，等待期结束后重新升级。可到[最新发布说明](https://github.com/pscly/dsh-api/releases/latest)核对版本与安装包校验值。
+
 首次升级时，如果本机没有足够的记录确认旧登录属于当前站点，插件会要求重新登录。请先核对域名，使用已有账号。无需重新注册或充值。
 
 ## 第一条对话
