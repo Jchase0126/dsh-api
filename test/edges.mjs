@@ -114,6 +114,7 @@ function routesFor(worldParts, overrides = {}) {
       await worldParts.catalog.refreshPricing().catch(() => {});
       return count;
     },
+    announceCatalog: overrides.announceCatalog,
     siteStore: overrides.siteStore,
     recentStreams: () => [],
     logger: { info() {}, warn() {} },
@@ -1315,6 +1316,164 @@ group("[53] 正在加载的旧用量不能回到退出后的面板");
   equal("退出成功", logout.status, 200);
   equal("旧响应拒绝", result.status, 409);
   ok("没有旧账号记录", !JSON.stringify(result.body).includes("old-private-model"));
+}
+
+// Some New API sites reject GET /v1/models at zero balance. Keep the site and its
+// credentials stable so the only reason a host could redraw is a catalogue event.
+async function gatedAccount() {
+  const parts = await world({ quota: 0 });
+  const realList = parts.gateway.gatewayModels.bind(parts.gateway);
+  let reads = 0;
+  let updates = 0;
+  let down = false;
+  parts.gateway.gatewayModels = async (...args) => {
+    reads++;
+    if (parts.fake.quota <= 0) throw new GatewayError("余额不足", { code: "insufficient_quota", status: 403 });
+    if (down) throw new GatewayError("service busy", { code: "upstream", status: 503 });
+    return realList(...args);
+  };
+  const call = caller(routesFor(parts, { announceCatalog: () => { updates++; } }));
+  const get = () => call("/api/dshapi/status");
+  const post = (suffix, body = {}) => call("/api/dshapi" + suffix, { method: "POST", body });
+  const login = await post("/auth", { username: "user", password: "secret" });
+  equal("零额度仍然能完成登录", login.status, 200);
+  equal("未充值前为空目录", login.body.data.state.models.models.length, 0);
+  equal("首次登录只请求一次目录", reads, 1);
+  updates = 0;
+  return { ...parts, get, post, reads: () => reads, updates: () => updates, fail: (value) => { down = value; } };
+}
+
+group("[54] 兑换到账后只读一次目录，更新已经打开的宿主");
+{
+  const a = await gatedAccount();
+  await Promise.all([a.get(), a.get(), a.get()]);
+  equal("未到账的状态轮询不重试目录", a.reads(), 1);
+  const credited = await a.post("/topup/redeem", { code: "GOOD-CODE" });
+  equal("一次兑换确认", credited.body.data.added, 1_000_000);
+  equal("余额已更新", credited.body.data.state.quota, 1_000_000);
+  ok("同一响应已包含可用目录", credited.body.data.state.models.models.length > 0);
+  await a.get();
+  equal("余额恢复后仅多读一次", a.reads(), 2);
+  equal("只通知宿主一次", a.updates(), 1);
+  equal("不发测试消息", a.fake.calls.filter((r) => r.path === "/v1/chat/completions").length, 0);
+}
+
+group("[55] 站外钱包到账后，状态刷新可恢复目录，失败后不会反复请求");
+{
+  const a = await gatedAccount();
+  a.fake.quota = 800;
+  const refreshed = await Promise.all([a.get(), a.get(), a.get()]);
+  ok("同时打开的标签页都读到模型", refreshed.every((r) => r.body.data.models.models.length > 0));
+  equal("站外到账后只读一次", a.reads(), 2);
+  equal("列表可用后通知宿主", a.updates(), 1);
+  await a.post("/models/pinned", { ids: ["half-m"] });
+  equal("置顶改变选择器顺序也应通知宿主", a.updates(), 2);
+  equal("置顶不向站点请求模型", a.reads(), 2);
+  const b = await gatedAccount();
+  b.fail(true);
+  const result = await b.post("/topup/redeem", { code: "GOOD-CODE" });
+  equal("目录不可用时兑换仍成功", result.status, 200);
+  equal("金额保留", result.body.data.added, 1_000_000);
+  await b.get(); await b.get();
+  equal("目录恢复失败时没有轮询风暴", b.reads(), 2);
+  equal("失败不宣告更新", b.updates(), 0);
+  b.fail(false);
+  await b.post("/models/refresh");
+  equal("用户明确刷新可立即重试", b.reads(), 3);
+  equal("显式刷新可恢复", b.updates(), 1);
+}
+
+group("[56] 余额恢复仍须校验账号，旧响应不得在退出后重新发布模型");
+{
+  const a = await gatedAccount();
+  let release;
+  let started;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const pending = new Promise((resolve) => { started = resolve; });
+  a.fake.quota = 1;
+  a.gateway.gatewayModels = async () => {
+    started();
+    await gate;
+    return { data: [{ id: "private-model-before-logout" }] };
+  };
+  const reading = a.get();
+  await Promise.race([pending, reading]);
+  const logout = await a.post("/logout");
+  release();
+  const outcome = await reading;
+  equal("目录同步不能阻止退出", logout.status, 200);
+  equal("旧账号状态作废", outcome.status, 409);
+  equal("只通知一次退出", a.updates(), 1);
+  ok("退出后目录干净", !JSON.stringify((await a.get()).body).includes("private-model-before-logout"));
+}
+
+group("[57] 宿主目录更新必须发到当前 adapter 注册句柄，卸载后释放");
+{
+  const { apply } = await import("../lib/index.js");
+  const { fakeHost } = await import("./fake-world.mjs");
+  const notices = [];
+  const routes = [];
+  let released = 0;
+  let configs = 0;
+  const llm = {
+    registerAdapter(names) {
+      if (names[0] !== "newapi") throw new Error("wrong provider");
+      return Object.assign(() => { released++; }, {
+        replace(next) { notices.push(next.join(",")); },
+      });
+    },
+    registerConfigurableProviders() { configs++; return () => { configs--; }; },
+  };
+  const host = fakeHost({
+    credentials: new FakeCredentials(),
+    extra: { llm, webServer: { register(r) { routes.push(r); return () => {}; } } },
+  });
+  const config = {
+    sitePath: home.path("hot-site.json"),
+    panelPath: home.path("hot-panel.json"),
+    modelsCachePath: home.path("hot-models.json"),
+  };
+  try {
+    // No configured site or inference. Logout clears the picker even in this state.
+    apply(host.ctx, config);
+    const call = caller(routes);
+    const logout = await call("/api/dshapi/logout", { method: "POST", body: {} });
+    equal("未配置站点也能清空登录", logout.status, 200);
+    equal("当前注册收到变更", notices.join("|"), "newapi");
+    equal("发布通知没有卸载 provider", released, 0);
+  } finally { host.dispose(); }
+  equal("卸载后注销 adapter", released, 1);
+  equal("卸载后注销设置", configs, 0);
+
+  const conflicted = fakeHost({ extra: { llm: {
+    ...llm,
+    registerAdapter() { throw new Error("already present"); },
+  } } });
+  try {
+    apply(conflicted.ctx, config);
+    equal("注册失败时也释放设置，避免遮住其他实例", configs, 0);
+  } finally { conflicted.dispose(); }
+}
+
+group("[58] 普通有余额站点与已缓存目录不会因核对余额反复同步");
+{
+  const parts = await world();
+  let releases = 0;
+  const call = caller(routesFor(parts, { announceCatalog: () => { releases++; } }));
+  const post = (suffix, body) => call("/api/dshapi" + suffix, { method: "POST", body });
+  const listCount = () => parts.fake.calls.filter((r) => r.path === "/v1/models").length;
+  await post("/auth", { username: "user", password: "secret" });
+  const reads = listCount();
+  const notices = releases;
+  equal("有余额账号首次登录同步目录一次", reads, 1);
+  parts.fake.quota = 0;
+  await call("/api/dshapi/status");
+  const redeemed = await post("/topup/redeem", { code: "GOOD-CODE" });
+  equal("已有正常目录时可兑换", redeemed.status, 200);
+  await call("/api/dshapi/status");
+  equal("已有目录不重复拉取", listCount(), reads);
+  equal("已有正常目录不重复通知", releases, notices);
+  equal("金额变更不触发推理", parts.fake.calls.filter(r => r.path.includes("completions")).length, 0);
 }
 
 report();

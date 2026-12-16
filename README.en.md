@@ -10,11 +10,11 @@ Connect a **New API** account to DeepSeek Harness. Use the author's optional [SV
 dsh plugin --profile web add dsh-apis@latest
 ```
 
-Replace `web` with your active profile. Restart its DSH process after installing or upgrading, then open **Settings → AI 网关**. Check the version under diagnostics. This guide covers 0.3.28 and later.
+Replace `web` with your active profile. Restart its DSH process after installing or upgrading, then open **Settings → AI 网关**. Check the version under diagnostics. This guide covers 0.3.29 and later.
 
 Run `dsh plugin --profile web list dsh-apis dsh-sub2api --depth 0` on an existing profile to check the installed versions. If the panel shows a different version, check which device, profile and running DSH process you are connected to.
 
-**Multiple profiles on one machine?** You can inspect the [offline version checker](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-versions.mjs), save the raw file and run `node check-dsh-versions.mjs` with Node 22+. It reads local package manifests under `DSH_HOME/profiles` (default `~/.dsh/profiles`) without loading plugins or contacting a site. Profile names are hidden unless you add `--show-names`. Look for `legacy` first (before probe removal), then `titles` (earlier title defaults) and `logout` (earlier sign-out handling). `baseline` checks the installed version only. Check `other`, `unverified` and `incomplete` manually. Repeat on each device and restart DSH.
+**Multiple profiles on one machine?** You can inspect the [offline version checker](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-versions.mjs), save the raw file and run `node check-dsh-versions.mjs` with Node 22+. It reads local package manifests under `DSH_HOME/profiles` (default `~/.dsh/profiles`) without loading plugins or contacting a site. Profile names are hidden unless you add `--show-names`. Look for `legacy` first (before probe removal), then `titles` (earlier title defaults), `picker` (a stale chat model list after top-up) and `logout` (earlier sign-out handling). `baseline` checks the installed version only. Check `other`, `unverified` and `incomplete` manually. Repeat on each device and restart DSH.
 
 **Still on an older version?** Some DSH installations use pnpm with a 24-hour release age check. During that window `@latest` may select the previous version. Keep the check enabled and retry after the waiting period. See the [latest release](https://github.com/pscly/dsh-api/releases/latest) for the version and package checksum.
 
@@ -26,6 +26,8 @@ An upgrade can require a fresh sign-in if local records cannot confirm which sit
 2. Register on that website if necessary. Complete its verification and agreements there. Sign in separately in the plugin. The plugin does not store the password.
 3. Check the token group, remaining quota and pricing. Some sites deny access to the catalogue until an account has credit. Redeem a code or open the site wallet only if needed, then refresh after delivery. After redeeming a code, use **去选模型** to open the catalogue.
 4. Pick a model under `newapi` in the chat composer. Setting the default for future chats takes a separate confirmation. Existing chats can retain their selection.
+
+**Paid but the composer still shows no models?** Some sites withhold the catalogue at zero balance. After redemption or a change to a positive balance, the plugin checks a missing catalogue once, without sending a test chat. Return to the panel and refresh your balance after paying on the website. If the list is unavailable, refresh models again later. Do not pay twice. On small screens, close settings and the sidebar. If the composer already shows a model, tap its name, then **模型** to see the list.
 
 ![Model selection and rates using a simulated site](https://raw.githubusercontent.com/pscly/dsh-api/main/assets/screenshots/models.png)
 

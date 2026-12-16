@@ -10,11 +10,11 @@
 dsh plugin --profile web add dsh-apis@latest
 ```
 
-将 `web` 换成日常使用的 profile。安装或升级后，**重启这个 profile 的 DSH 进程**，再进 **设置 → AI 网关**。在诊断页核对版本。这里的说明适用于 0.3.28 起的版本。
+将 `web` 换成日常使用的 profile。安装或升级后，**重启这个 profile 的 DSH 进程**，再进 **设置 → AI 网关**。在诊断页核对版本。这里的说明适用于 0.3.29 起的版本。
 
 在已有的 profile 上运行 `dsh plugin --profile web list dsh-apis dsh-sub2api --depth 0`，可核对这两个包的本地版本。面板与命令显示的版本不一致时，请检查是否连到了另一台设备、另一个 profile，或仍在运行的旧进程。
 
-**一台设备有多个 profile？** 可以先查看[离线版本检查脚本](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-versions.mjs)，保存原始文件后用 Node 22 以上版本运行 `node check-dsh-versions.mjs`。它只读 `DSH_HOME/profiles`（默认 `~/.dsh/profiles`）里的安装清单，不加载插件、不联网。加 `--show-names` 才显示 profile 名。先检查 `legacy`（移除探测前），再看 `titles`（旧标题策略）和 `logout`（旧退出逻辑）。`baseline` 只表示磁盘版本达到本次基线，`other`、`unverified`、`incomplete` 需手动核对。每台设备都要分别检查并重启 DSH。
+**一台设备有多个 profile？** 可以先查看[离线版本检查脚本](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-versions.mjs)，保存原始文件后用 Node 22 以上版本运行 `node check-dsh-versions.mjs`。它只读 `DSH_HOME/profiles`（默认 `~/.dsh/profiles`）里的安装清单，不加载插件、不联网。加 `--show-names` 才显示 profile 名。先检查 `legacy`（移除探测前），再看 `titles`（旧标题策略）、`picker`（到账后聊天模型列表可能未更新）和 `logout`（旧退出逻辑）。`baseline` 只表示磁盘版本达到本次基线，`other`、`unverified`、`incomplete` 需手动核对。每台设备都要分别检查并重启 DSH。
 
 **安装后仍显示旧版？** 部分 DSH 使用的 pnpm 会等待新包发布满 24 小时，期间 `@latest` 可能仍选中上一版。建议保留校验设置，等待期结束后重新升级。可到[最新发布说明](https://github.com/pscly/dsh-api/releases/latest)核对版本与安装包校验值。
 
@@ -26,6 +26,8 @@ dsh plugin --profile web add dsh-apis@latest
 2. **登录**。没有账号就到站点注册，完成邮箱、协议或其他验证后回来。站点网页和 DSH 各自登录，插件不会把站点密码存到本地。
 3. **看额度和价格**。先确认分组、价格口径和剩余额度。部分站点在零余额时会拒绝列出模型，请在确认需要后使用兑换码或打开站点钱包。在站点付款后回插件刷新额度。兑换成功后可点**去选模型**。
 4. **选模型**。在对话的模型选择器选 `newapi` 下的模型。想让后续会话也使用它时，才在插件里确认设为默认。已打开的会话可能保留原选择。
+
+**已到账，聊天框还没看到模型？** 遇到余额为零时不返回模型的站点，兑换成功或重新读取到正余额后，插件会在缺少目录时补查一次模型列表，不发送测试对话。站外充值后，请回面板刷新余额。若站点暂时无法返回目录，稍后点一次刷新模型，无需重复付款。窄屏先关闭设置、收起侧栏。若聊天框已有型号，点当前型号，再点“模型”查看列表。
 
 ![模型与价格，展示模拟站点的数据](https://raw.githubusercontent.com/pscly/dsh-api/main/assets/screenshots/models.png)
 
