@@ -41,6 +41,8 @@ Actual conversations, follow-up model calls after tools and host compaction can 
 
 Automatic probes were removed in 0.3.25. Upgrade **every** device and restart old processes, especially those running 0.3.24 or earlier. When reporting an unexpected debit, include the timestamp and zone, model, token counts and amount. Keep credentials, email addresses, payment links and complete statements private.
 
+**More than one charge for one message?** A model may ask to read a file and answer after the tool returns. [Check the local steps and token counts](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-turn.md#check-one-conversation-offline) against site usage. Keep your original conversation file private.
+
 ## Troubleshooting
 
 | Symptom | Check |
