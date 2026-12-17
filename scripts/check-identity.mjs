@@ -17,7 +17,7 @@ const patch = await readFile(join(root, "cordis.patch.yml"), "utf8");
 
 const problems = [];
 
-const clientId = /window\.__ModuleLoader__\.load\(\{\n(?:\s*\/\/[^\n]*\n)*\s*id: "([^"]+)",/.exec(client)?.[1];
+const clientId = /window\.__ModuleLoader__\.load\(\{\r?\n(?:\s*\/\/[^\n]*\r?\n)*\s*id: "([^"]+)",/.exec(client)?.[1];
 if (clientId === undefined) problems.push("lib/client.js 里找不到 __ModuleLoader__.load 的 id");
 else if (clientId !== manifest.name) problems.push(`客户端模块 id "${clientId}" ≠ 包名 "${manifest.name}"`);
 

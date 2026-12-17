@@ -33,6 +33,17 @@ An upgrade can require a fresh sign-in if local records cannot confirm which sit
 
 This example uses a simulated site. Models, pricing and balances vary.
 
+## Multiple accounts
+
+Starting with 0.4.0, open **Settings → AI 网关 → 账号 → 多账号管理** to keep several site accounts signed in at once without signing out each time.
+
+- **Add account**: enter another account's username and password. The plugin signs in and prepares its token in an isolated credential slot, then switches to it without overwriting existing accounts. Passwords are not saved.
+- **Switch account**: quota, usage, diagnostics and the model catalogue follow the current account. Models from the previous account are removed from the picker and the active catalogue is reloaded.
+- **Sync balances**: refresh the balance and usage summary for every listed account one at a time. No inference probes are sent. A failed account shows its own error.
+- **Remove / sign out**: only the selected account and the credentials the plugin stored for it are removed. Signing out of the active account selects the next account if one remains. Changing sites still clears all account sessions, the catalogue and model overrides for this profile.
+
+Display metadata lives in `dshapi-accounts.json` for the profile (a profile suffix is added for non-default profiles). It holds only usernames, site metadata and balance summaries; access tokens, refresh cookies and API keys remain in the DSH credential service with a separate reference and panel file per account.
+
 ## Charges and records
 
 Sign-in, synchronisation and diagnostics read management endpoints or the model list. They send no inference probes. By default this provider handles DSH session titles locally and does not retry disconnected chat requests. A server can still charge for an interrupted request. Check usage before resending.

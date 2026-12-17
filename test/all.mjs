@@ -12,6 +12,7 @@ const FILES = [
   "smoke.mjs",
   "edges.mjs",
   "waf.mjs",
+  "accounts.mjs",
   "client-load.mjs",
 ];
 

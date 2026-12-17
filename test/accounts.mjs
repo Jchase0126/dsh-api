@@ -1,0 +1,393 @@
+/**
+ * Multi-account registry, per-account credential scope and the account routes.
+ *
+ * The fake site here is a dispatcher in front of two independent FakeGateway instances:
+ * login is routed by username and every signed-in request by its bearer token or refresh cookie.
+ * That is enough to prove that adding account B never overwrites account A, and that a later
+ * switch/sync still talks to the right site account.
+ * @module dsh-api/test/accounts
+ */
+import { existsSync } from "node:fs";
+import { readFile, rm, writeFile } from "node:fs/promises";
+import { group, equal, ok, matches, report } from "./assert.mjs";
+import { FakeCredentials, FakeGateway, SITE, tempHome } from "./fake-world.mjs";
+import {
+  AccountStore,
+  DEFAULT_ACCOUNT_ID,
+  accountApiKeyRef,
+  accountPanelPath,
+  accountSessionId,
+  makeAccountId,
+} from "../lib/accounts.js";
+import { API_KEY_REF } from "../lib/constants.js";
+import { SessionStore } from "../lib/session.js";
+import { PanelStore } from "../lib/panel-store.js";
+import { ModelCatalog } from "../lib/catalog.js";
+import { NewApiGateway } from "../lib/gateways/newapi/index.js";
+import { makeRoutes } from "../lib/routes.js";
+
+const home = await tempHome();
+const quiet = { info() {}, warn() {} };
+let sequence = 0;
+
+function customize(fake, { id, username, email, quota, serial }) {
+  fake.username = email;
+  fake.quota = quota;
+  fake.refreshSerial = serial;
+  fake.refreshToken = fake._mintRefresh();
+  fake.accessToken = fake._mintAccess(Date.now() + fake.accessTokenTtlMs);
+  const self = fake._self.bind(fake);
+  fake._self = () => ({ ...self(), id, username, email });
+}
+
+function dispatcher(entries) {
+  const byLogin = new Map(entries.map(({ fake, email }) => [email.toLowerCase(), fake]));
+  const fakes = entries.map(({ fake }) => fake);
+  return async function fetchImpl(rawUrl, init = {}) {
+    const url = new URL(String(rawUrl));
+    const method = String(init.method ?? "GET").toUpperCase();
+    const headers = {};
+    for (const [key, value] of Object.entries(init.headers ?? {})) headers[key.toLowerCase()] = String(value);
+    if (method === "POST" && url.pathname === "/api/user/login") {
+      let body;
+      try { body = JSON.parse(String(init.body ?? "")); } catch { body = undefined; }
+      const fake = byLogin.get(String(body?.username ?? "").toLowerCase());
+      return (fake ?? fakes[0]).fetch(rawUrl, init);
+    }
+    const bearer = /^Bearer\s+(.+)$/i.exec(headers.authorization ?? "")?.[1];
+    if (bearer !== undefined) {
+      for (const fake of fakes) if (bearer === fake.accessToken) return fake.fetch(rawUrl, init);
+      const key = bearer.replace(/^sk-/, "");
+      for (const fake of fakes) if (fake.tokens.some((token) => token.key === key)) return fake.fetch(rawUrl, init);
+    }
+    const cookie = headers.cookie ?? "";
+    for (const fake of fakes) {
+      if (cookie.includes(`new_api_refresh=${fake.refreshToken}`)) return fake.fetch(rawUrl, init);
+    }
+    return fakes[0].fetch(rawUrl, init);
+  };
+}
+
+function caller(routes) {
+  return async function call(path, { method = "GET", body } = {}) {
+    const route = routes.find((entry) => entry.path === path);
+    if (route === undefined) throw new Error(`no route: ${path}`);
+    const chunks = body === undefined ? [] : [Buffer.from(JSON.stringify(body))];
+    const req = {
+      method,
+      headers: {
+        host: "relay.example.com",
+        origin: SITE,
+        ...(method === "GET" ? {} : { "content-type": "application/json" }),
+      },
+      socket: { remoteAddress: "127.0.0.1" },
+      async *[Symbol.asyncIterator]() {
+        for (const chunk of chunks) yield chunk;
+      },
+    };
+    let text = "";
+    const res = {
+      statusCode: 0,
+      setHeader() {},
+      end(value) { text = value; },
+    };
+    await route.handler(req, res);
+    return { status: res.statusCode, body: text === "" ? undefined : JSON.parse(text) };
+  };
+}
+
+async function multiWorld() {
+  sequence += 1;
+  const n = sequence;
+  const credentials = new FakeCredentials();
+  const alice = new FakeGateway({ username: "alice@example.com", password: "secret", quota: 5_000_000 });
+  const bob = new FakeGateway({ username: "bob@example.com", password: "secret", quota: 8_000_000 });
+  customize(alice, { id: 101, username: "alice", email: "alice@example.com", quota: 5_000_000, serial: 100 });
+  customize(bob, { id: 202, username: "bob", email: "bob@example.com", quota: 8_000_000, serial: 200 });
+  // Give Bob a distinct /v1/models answer so a catalog refresh cannot silently be Alice's.
+  const bobFetch = bob.fetch;
+  bob.fetch = async (rawUrl, init = {}) => {
+    if (new URL(String(rawUrl)).pathname === "/v1/models") {
+      return new Response(JSON.stringify({
+        object: "list",
+        data: [{
+          id: "bob-only",
+          object: "model",
+          created: 1_700_000_000,
+          owned_by: "system",
+          supported_endpoint_types: ["openai"],
+        }],
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return bobFetch(rawUrl, init);
+  };
+  const gateway = new NewApiGateway({
+    apiBase: () => SITE,
+    timeoutMs: () => 5000,
+    fetchImpl: dispatcher([
+      { fake: alice, email: "alice@example.com" },
+      { fake: bob, email: "bob@example.com" },
+    ]),
+  });
+  const accountsPath = home.path(`accounts-${n}.json`);
+  const panelPath = home.path(`panel-${n}.json`);
+  const modelsPath = home.path(`models-${n}.json`);
+  const removedPanels = [];
+  const config = {
+    apiBase: SITE,
+    unconfigured: false,
+    apiBaseSource: "panel",
+    keyName: "dsh",
+    keyGroup: "",
+    feedbackEmail: "x@example.com",
+    quotaPerUnit: 500000,
+    requestTimeoutMs: 5000,
+    controlTimeoutMs: 5000,
+    autoDefaultModel: false,
+    showSidebarQuota: true,
+    billableSessionTitles: false,
+    resetPasswordUrl: "",
+    modelsCachePath: modelsPath,
+  };
+
+  const createSession = (accountId) => new SessionStore({
+    credentials: () => credentials,
+    apiKeyEnv: () => accountApiKeyRef(API_KEY_REF, accountId),
+    apiBase: () => SITE,
+    keyName: () => "dsh",
+    keyGroup: () => "",
+    api: gateway,
+    profile: () => "p",
+    scope: "llm-dshapi",
+    id: accountSessionId(accountId),
+    allowLegacy: () => false,
+    logger: quiet,
+  });
+  const createPanel = (accountId) => new PanelStore({
+    path: () => accountId === DEFAULT_ACCOUNT_ID ? panelPath : accountPanelPath(panelPath, accountId),
+    logger: quiet,
+  });
+  const newAccountStore = () => new AccountStore({
+    path: () => accountsPath,
+    apiBase: () => SITE,
+    createSession,
+    createPanel,
+    removePanelData: async (accountId) => {
+      removedPanels.push(accountId);
+      await rm(accountPanelPath(panelPath, accountId), { force: true });
+    },
+    logger: quiet,
+  });
+  const accounts = newAccountStore();
+  await accounts.load();
+  const forward = (target) => new Proxy({}, {
+    get(_self, property) {
+      const value = target()[property];
+      return typeof value === "function" ? value.bind(target()) : value;
+    },
+    set(_self, property, value) {
+      target()[property] = value;
+      return true;
+    },
+  });
+  const session = forward(() => accounts.session());
+  const panel = forward(() => accounts.panel());
+  const catalog = new ModelCatalog({
+    api: gateway,
+    cachePath: () => modelsPath,
+    apiBase: () => SITE,
+    apiKey: () => session.apiKey(),
+    panel,
+    visibleModels: () => [],
+    defaultContextWindow: () => 128000,
+    logger: quiet,
+  });
+  let site = {};
+  let announced = 0;
+  const routes = makeRoutes({
+    gateway,
+    session,
+    accounts,
+    catalog,
+    panel,
+    cfg: () => config,
+    site: () => site,
+    refreshSite: async () => { site = {}; },
+    refreshCatalog: async (key) => {
+      const count = await catalog.refresh(key);
+      return count;
+    },
+    announceCatalog: () => { announced += 1; },
+    recentStreams: () => [],
+    logger: quiet,
+    version: "test",
+  });
+  return {
+    credentials, alice, bob, gateway, accounts, accountsPath, panelPath, modelsPath,
+    removedPanels, session, panel, catalog, routes, call: caller(routes),
+    newAccountStore, announcedCount: () => announced,
+  };
+}
+
+group("[1] 账号标识、密钥引用与面板文件按账号隔离");
+{
+  equal("默认账号沿用旧 session id", accountSessionId(DEFAULT_ACCOUNT_ID), "session");
+  matches("新账号的 session id 带独立后缀", /^session-a-[a-f0-9]+$/, accountSessionId("a-deadbeef"));
+  equal("默认账号沿用旧 key ref", accountApiKeyRef(API_KEY_REF, DEFAULT_ACCOUNT_ID), API_KEY_REF);
+  equal("新账号拥有独立 key ref", accountApiKeyRef(API_KEY_REF, "a-deadbeef"), "DSHAPI_KEY_ACC_A_DEADBEEF");
+  matches("新账号 id 格式正确", /^a-[a-f0-9]{12}$/, makeAccountId());
+  matches("新账号面板与旧面板同目录不同文件", /panel-[0-9]+--a-deadbeef\.json$/, accountPanelPath("C:/tmp/panel-1.json", "a-deadbeef"));
+}
+
+group("[2] 多账号隔离：添加、切换、同步、移除与旧账号凭据");
+{
+  const w = await multiWorld();
+  let result = await w.call("/api/dshapi/status");
+  equal("空账号库的状态可读", result.status, 200);
+  equal("初始没有账号", result.body.data.accounts, []);
+  equal("初始未登录", result.body.data.loggedIn, false);
+
+  result = await w.call("/api/dshapi/auth", { method: "POST", body: { username: "alice@example.com", password: "secret" } });
+  equal("Alice 正常登录", result.status, 200);
+  let state = result.body.data.state;
+  equal("登录后自动登记默认账号", state.accounts.length, 1);
+  equal("旧账号 id 仍然是 default", state.accounts[0].id, DEFAULT_ACCOUNT_ID);
+  equal("账号显示名是 Alice", state.username, "alice");
+  equal("默认账号标记为当前", state.accounts[0].active, true);
+  const aliceKey = w.credentials.values.get(accountApiKeyRef(API_KEY_REF, DEFAULT_ACCOUNT_ID));
+  ok("Alice 的密钥保存在旧 key ref", typeof aliceKey === "string" && aliceKey.startsWith("sk-"), aliceKey);
+  const aliceToken = w.alice.accessToken;
+  ok("Alice 的 session 已写入凭据", w.alice.tokens.length === 1, `tokens=${w.alice.tokens.length}`);
+
+  result = await w.call("/api/dshapi/accounts/add", { method: "POST", body: { username: "bob@example.com", password: "wrong" } });
+  ok("错误密码添加失败", result.status >= 400, `status=${result.status}`);
+  result = await w.call("/api/dshapi/status");
+  equal("添加失败不会多出半成品账号", result.body.data.accounts.length, 1);
+  equal("添加失败不会改动 Alice 的密钥", w.credentials.values.get(accountApiKeyRef(API_KEY_REF, DEFAULT_ACCOUNT_ID)), aliceKey);
+
+  result = await w.call("/api/dshapi/accounts/add", { method: "POST", body: { username: "bob@example.com", password: "secret" } });
+  equal("Bob 添加成功", result.status, 200);
+  state = result.body.data.state;
+  equal("添加 Bob 后模型步骤显示新账号的模型数", result.body.data.steps.find((entry) => entry.id === "catalog")?.detail, "1 个模型");
+  equal("现在有两个账号", state.accounts.length, 2);
+  ok("添加后当前切到 Bob", state.username === "bob", String(state.username));
+  const bobId = w.accounts.activeId;
+  ok("Bob 获得新的账号 id", /^a-[a-f0-9]+$/.test(bobId), String(bobId));
+  ok("Bob 的账号记录标记为当前", state.accounts.find((entry) => entry.id === bobId)?.active === true);
+  equal("Alice 的账号记录不再是当前", state.accounts.find((entry) => entry.id === DEFAULT_ACCOUNT_ID)?.active, false);
+  const bobKey = w.credentials.values.get(accountApiKeyRef(API_KEY_REF, bobId));
+  ok("Bob 的密钥写在自己的 key ref", typeof bobKey === "string" && bobKey.startsWith("sk-"), bobKey);
+  ok("Bob 和 Alice 的密钥不同", bobKey !== aliceKey);
+  equal("添加 Bob 没有覆盖 Alice 的密钥", w.credentials.values.get(accountApiKeyRef(API_KEY_REF, DEFAULT_ACCOUNT_ID)), aliceKey);
+  equal("添加 Bob 没有覆盖 Alice 的 access token", (await w.accounts.sessionFor(DEFAULT_ACCOUNT_ID).read())?.accessToken, aliceToken);
+  let snapshot = w.catalog.snapshot();
+  ok(
+    "添加 Bob 后活动目录只含 Bob 的模型",
+    snapshot.all.some((entry) => entry.id === "bob-only") && !snapshot.all.some((entry) => entry.id === "cheap-chat"),
+    JSON.stringify(snapshot.all.map((entry) => entry.id)),
+  );
+  let cachedModels = JSON.parse(await readFile(w.modelsPath, "utf8"));
+  ok(
+    "模型缓存也随活动账号切到 Bob",
+    cachedModels.models.some((entry) => entry.id === "bob-only") && !cachedModels.models.some((entry) => entry.id === "cheap-chat"),
+    JSON.stringify(cachedModels.models.map((entry) => entry.id)),
+  );
+
+  const raw = await readFile(w.accountsPath, "utf8");
+  const parsed = JSON.parse(raw);
+  equal("账号文件版本正确", parsed.version, 1);
+  equal("账号文件不保存 access token", raw.includes(aliceToken) || raw.includes(w.bob.accessToken), false);
+  equal("账号文件不保存 refresh cookie", raw.includes(w.alice.refreshToken) || raw.includes(w.bob.refreshToken), false);
+  equal("账号文件不保存 API key", raw.includes(aliceKey) || raw.includes(bobKey), false);
+  ok("账号文件里是两条展示元数据", parsed.accounts.length === 2 && parsed.activeId === bobId);
+
+  result = await w.call("/api/dshapi/accounts/switch", { method: "POST", body: { id: DEFAULT_ACCOUNT_ID } });
+  equal("切回 Alice 成功", result.status, 200);
+  state = result.body.data.state;
+  equal("切回后显示 Alice", state.email, "alice@example.com");
+  equal("切回后当前账号是 default", state.accounts.find((entry) => entry.id === DEFAULT_ACCOUNT_ID)?.active, true);
+  equal("切回后读取到 Alice 的 quota", state.quota, 5_000_000);
+  equal("切回后活动密钥仍是 Alice 的", await w.session.apiKey(), aliceKey);
+  equal("切换不会删除 Bob 的凭据", w.credentials.values.get(accountApiKeyRef(API_KEY_REF, bobId)), bobKey);
+  snapshot = w.catalog.snapshot();
+  ok(
+    "切回 Alice 后目录也切回 Alice 的模型",
+    snapshot.all.some((entry) => entry.id === "cheap-chat") && !snapshot.all.some((entry) => entry.id === "bob-only"),
+    JSON.stringify(snapshot.all.map((entry) => entry.id)),
+  );
+
+  result = await w.call("/api/dshapi/accounts/switch", { method: "POST", body: { id: "a-00000000" } });
+  equal("切换不存在的账号返回 404", result.status, 404);
+
+  w.bob.quota = 7_777_777;
+  result = await w.call("/api/dshapi/accounts/sync", { method: "POST", body: {} });
+  equal("同步接口成功", result.status, 200);
+  state = result.body.data.state;
+  ok("同步结果覆盖两个账号", result.body.data.results.length === 2 && result.body.data.results.every((entry) => entry.ok));
+  equal("同步时仍在 Alice 账号", state.email, "alice@example.com");
+  equal("同步更新了非当前账号 Bob 的余额", state.accounts.find((entry) => entry.id === bobId)?.quota, 7_777_777);
+  equal("同步也更新了 Alice 自己的余额", state.accounts.find((entry) => entry.id === DEFAULT_ACCOUNT_ID)?.quota, 5_000_000);
+  ok("同步没有把 API key 写进账号文件", !(await readFile(w.accountsPath, "utf8")).includes(bobKey));
+
+  // A fresh registry instance must resume the persisted active account and find both keys.
+  const reloaded = w.newAccountStore();
+  await reloaded.load();
+  equal("重启后当前账号仍为 Alice", reloaded.activeId, DEFAULT_ACCOUNT_ID);
+  equal("重启后仍保留 Bob", reloaded.list().length, 2);
+  equal("重启后 Bob 的元数据仍在", reloaded.list().find((entry) => entry.id === bobId)?.username, "bob");
+  equal("重启后 Alice 能解析自己的密钥", await reloaded.sessionFor(DEFAULT_ACCOUNT_ID).apiKey(), aliceKey);
+  equal("重启后 Bob 能解析自己的密钥", await reloaded.sessionFor(bobId).apiKey(), bobKey);
+
+  // The non-default panel file is removed together with its account.
+  await writeFile(accountPanelPath(w.panelPath, bobId), "{\"visible\":[]}");
+  ok("Bob 的面板 sidecar 已创建", existsSync(accountPanelPath(w.panelPath, bobId)));
+  result = await w.call("/api/dshapi/accounts/switch", { method: "POST", body: { id: bobId } });
+  equal("再次切到 Bob 成功", result.status, 200);
+  equal("切到 Bob 后显示 Bob", result.body.data.state.username, "bob");
+  result = await w.call("/api/dshapi/accounts/remove", { method: "POST", body: { id: bobId } });
+  equal("移除当前 Bob 成功", result.status, 200);
+  state = result.body.data.state;
+  equal("移除当前账号后回退到 Alice", state.email, "alice@example.com");
+  equal("只剩一个账号", state.accounts.length, 1);
+  equal("移除后回到 default", state.accounts[0].id, DEFAULT_ACCOUNT_ID);
+  ok("移除 Bob 时清理了 Bob 的 API key", !w.credentials.values.has(accountApiKeyRef(API_KEY_REF, bobId)));
+  ok("移除 Bob 时清理了 Bob 的 session", (await w.credentials.readRecord(`${"llm-dshapi"}/${accountSessionId(bobId)}`)) === undefined);
+  ok("移除 Bob 时通知清理其面板 sidecar", w.removedPanels.includes(bobId));
+  ok("移除后 Bob 的面板文件已删除", !existsSync(accountPanelPath(w.panelPath, bobId)));
+
+  // Logging out of one account while another remains must leave the remaining account active and
+  // show its catalogue, not the departed account's models or an empty picker.
+  result = await w.call("/api/dshapi/accounts/add", { method: "POST", body: { username: "bob@example.com", password: "secret" } });
+  equal("再次添加 Bob 成功", result.status, 200);
+  const secondBobId = w.accounts.activeId;
+  snapshot = w.catalog.snapshot();
+  ok(
+    "再次添加 Bob 后目录只含 Bob 的模型",
+    snapshot.all.some((entry) => entry.id === "bob-only") && !snapshot.all.some((entry) => entry.id === "cheap-chat"),
+    JSON.stringify(snapshot.all.map((entry) => entry.id)),
+  );
+  result = await w.call("/api/dshapi/logout", { method: "POST", body: {} });
+  equal("有其他账号时退出当前 Bob 成功", result.status, 200);
+  state = result.body.data.state;
+  equal("退出当前 Bob 后回退到 Alice", state.email, "alice@example.com");
+  equal("退出当前 Bob 后只剩 Alice", state.accounts.length, 1);
+  equal("退出当前 Bob 后 Alice 为当前账号", state.accounts[0].id, DEFAULT_ACCOUNT_ID);
+  equal("退出当前 Bob 后 Alice 仍登录", state.loggedIn, true);
+  equal("退出当前 Bob 后清理了其密钥", w.credentials.values.has(accountApiKeyRef(API_KEY_REF, secondBobId)), false);
+  snapshot = w.catalog.snapshot();
+  ok(
+    "退出当前 Bob 后目录刷新回 Alice 的模型",
+    snapshot.all.some((entry) => entry.id === "cheap-chat") && !snapshot.all.some((entry) => entry.id === "bob-only"),
+    JSON.stringify(snapshot.all.map((entry) => entry.id)),
+  );
+  result = await w.call("/api/dshapi/logout", { method: "POST", body: {} });
+  equal("退出当前 Alice 成功", result.status, 200);
+  state = result.body.data.state;
+  equal("退出后账号列表为空", state.accounts, []);
+  equal("退出后显示未登录", state.loggedIn, false);
+
+  const afterText = await readFile(w.accountsPath, "utf8");
+  equal("退出后账号文件也清空", JSON.parse(afterText).accounts, []);
+}
+
+report();
