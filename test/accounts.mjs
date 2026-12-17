@@ -338,6 +338,15 @@ group("[2] 多账号隔离：添加、切换、同步、移除与旧账号凭据
   equal("重启后 Alice 能解析自己的密钥", await reloaded.sessionFor(DEFAULT_ACCOUNT_ID).apiKey(), aliceKey);
   equal("重启后 Bob 能解析自己的密钥", await reloaded.sessionFor(bobId).apiKey(), bobKey);
 
+  // A reload that lost only the display metadata must recover the existing default login
+  // instead of showing an empty account manager while the session is still usable.
+  await writeFile(w.accountsPath, '{"version":1,"activeId":null,"accounts":[]}\n');
+  const recovered = w.newAccountStore();
+  await recovered.load();
+  equal("空账号元数据会从默认登录态恢复账号", recovered.activeId, DEFAULT_ACCOUNT_ID);
+  equal("恢复后的默认账号显示为 Alice", recovered.list().find((entry) => entry.id === DEFAULT_ACCOUNT_ID)?.username, "alice");
+  ok("恢复后默认账号密钥未变", (await recovered.sessionFor(DEFAULT_ACCOUNT_ID).apiKey()) === aliceKey);
+
   // The non-default panel file is removed together with its account.
   await writeFile(accountPanelPath(w.panelPath, bobId), "{\"visible\":[]}");
   ok("Bob 的面板 sidecar 已创建", existsSync(accountPanelPath(w.panelPath, bobId)));
@@ -388,6 +397,81 @@ group("[2] 多账号隔离：添加、切换、同步、移除与旧账号凭据
 
   const afterText = await readFile(w.accountsPath, "utf8");
   equal("退出后账号文件也清空", JSON.parse(afterText).accounts, []);
+}
+
+group("[3] LinuxDo OAuth：state 一次性、登录与新增账号");
+{
+  const w = await multiWorld();
+  let result = await w.call("/api/dshapi/status");
+
+  result = await w.call("/api/dshapi/oauth/linuxdo/start", { method: "POST", body: { mode: "login" } });
+  equal("发起 LinuxDo 登录成功", result.status, 200);
+  equal("发起后处于 login 模式", result.body.data.mode, "login");
+  const authorize = new URL(result.body.data.authorizeUrl);
+  equal("授权地址指向 connect.linux.do", authorize.origin, "https://connect.linux.do");
+  equal("授权地址使用 OAuth2 授权端点", authorize.pathname, "/oauth2/authorize");
+  equal("授权地址带 response_type=code", authorize.searchParams.get("response_type"), "code");
+  equal("授权地址带站点公开的 client_id", authorize.searchParams.get("client_id"), "fake-linuxdo-client");
+  const loginState = authorize.searchParams.get("state");
+  ok("授权地址带一次性 state", typeof loginState === "string" && loginState.length > 8, String(loginState));
+
+  // A callback for another site cannot be used to feed code/state to the gateway.
+  result = await w.call("/api/dshapi/oauth/linuxdo/complete", {
+    method: "POST",
+    body: { callbackUrl: `https://evil.example/callback?code=x&state=${encodeURIComponent(loginState)}` },
+  });
+  equal("非站点回调路径被拒绝", result.status, 400);
+  equal("非站点回调错误码正确", result.body.code, "oauth_callback_invalid");
+
+  result = await w.call("/api/dshapi/oauth/linuxdo/complete", {
+    method: "POST",
+    body: { callbackUrl: "https://relay.example.com/oauth/linuxdo?error=access_denied&state=" + encodeURIComponent(loginState) },
+  });
+  equal("用户取消授权返回 400", result.status, 400);
+  equal("用户取消授权错误码正确", result.body.code, "oauth_denied");
+
+  result = await w.call("/api/dshapi/oauth/linuxdo/complete", {
+    method: "POST",
+    body: { callbackUrl: "https://relay.example.com/oauth/linuxdo?code=wrong&state=not-issued-by-plugin" },
+  });
+  equal("未知 state 被拒绝", result.status, 400);
+  equal("未知 state 错误码正确", result.body.code, "oauth_flow_missing");
+
+  const callback = "https://relay.example.com/oauth/linuxdo?code=ok-code&state=" + encodeURIComponent(loginState);
+  result = await w.call("/api/dshapi/oauth/linuxdo/complete", { method: "POST", body: { callbackUrl: callback } });
+  equal("LinuxDo 登录完成", result.status, 200);
+  equal("OAuth 完成后已登录", result.body.data.state.loggedIn, true);
+  equal("OAuth 登录得到 Alice 的用户名", result.body.data.state.username, "alice");
+  equal("OAuth 登录登记默认账号", result.body.data.state.accounts.length, 1);
+  ok("OAuth code/state 确实交给了站点", w.alice.oauthQueries.some((entry) => entry.code === "ok-code" && entry.state === loginState));
+
+  result = await w.call("/api/dshapi/oauth/linuxdo/complete", { method: "POST", body: { callbackUrl: callback } });
+  equal("同一个 state 再次使用被拒绝", result.status, 400);
+  equal("重放 state 的错误码正确", result.body.code, "oauth_flow_missing");
+
+  // The add-account flow gets its OAuth state from the second account, then provisions a fresh
+  // per-account credential scope instead of overwriting Alice.
+  const baseFetch = w.gateway.deps.fetchImpl;
+  w.gateway.deps.fetchImpl = (url, init) => new URL(String(url)).pathname.startsWith("/api/oauth/")
+    ? w.bob.fetch(url, init)
+    : baseFetch(url, init);
+  result = await w.call("/api/dshapi/oauth/linuxdo/start", { method: "POST", body: { mode: "add" } });
+  equal("发起 LinuxDo 添加账号成功", result.status, 200);
+  const addState = new URL(result.body.data.authorizeUrl).searchParams.get("state");
+  result = await w.call("/api/dshapi/oauth/linuxdo/complete", {
+    method: "POST",
+    body: { callbackUrl: `https://relay.example.com/oauth/linuxdo?code=bob-code&state=${encodeURIComponent(addState)}` },
+  });
+  equal("LinuxDo 添加账号完成", result.status, 200);
+  equal("现在有两个账号", result.body.data.state.accounts.length, 2);
+  equal("添加后当前切换为 Bob", result.body.data.state.username, "bob");
+  equal("OAuth 添加账号的模型步骤正确", result.body.data.steps.find((entry) => entry.id === "catalog")?.detail, "1 个模型");
+  ok("Bob 获得独立的 API key ref", w.credentials.values.has(accountApiKeyRef(API_KEY_REF, w.accounts.activeId)));
+
+  w.alice.linuxdoOAuth = false;
+  result = await w.call("/api/dshapi/oauth/linuxdo/start", { method: "POST", body: { mode: "login" } });
+  equal("站点未开启 LinuxDo 登录时被拒绝", result.status, 400);
+  equal("未开启 LinuxDo 的错误码正确", result.body.code, "linuxdo_disabled");
 }
 
 report();

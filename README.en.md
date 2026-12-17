@@ -23,7 +23,7 @@ An upgrade can require a fresh sign-in if local records cannot confirm which sit
 ## First conversation
 
 1. You can [review SVP AI models and prices](https://ai.svpai.net/pricing) before signing up. Select SVP AI or enter the root URL of your own site. Check the address before entering credentials. The selected site receives your sign-in and chat requests. No site is selected by default.
-2. Register on that website if necessary. Complete its verification and agreements there. Sign in separately in the plugin. The plugin does not store the password.
+2. Register on that website if necessary. Complete its verification and agreements there. Sign in separately in the plugin. The plugin does not store the password. If the site offers LinuxDo OAuth, choose **使用 LinuxDo 登录**, finish in a normal browser, then paste the full callback URL back into the plugin. The plugin only reads `code` and `state`, never your LinuxDo password, and never opens the pasted URL itself.
 3. Check the token group, remaining quota and pricing. Some sites deny access to the catalogue until an account has credit. Redeem a code or open the site wallet only if needed, then refresh after delivery. After redeeming a code, use **去选模型** to open the catalogue.
 4. Pick a model under `newapi` in the chat composer. Setting the default for future chats takes a separate confirmation. Existing chats can retain their selection.
 
@@ -38,6 +38,7 @@ This example uses a simulated site. Models, pricing and balances vary.
 Starting with 0.4.0, open **Settings → AI 网关 → 账号 → 多账号管理** to keep several site accounts signed in at once without signing out each time.
 
 - **Add account**: enter another account's username and password. The plugin signs in and prepares its token in an isolated credential slot, then switches to it without overwriting existing accounts. Passwords are not saved.
+- **Add with LinuxDo**: choose **用 LinuxDo 添加账号** after opening **添加账号**, then paste the callback URL after authorizing in your browser. The new account is provisioned in its own credential slot.
 - **Switch account**: quota, usage, diagnostics and the model catalogue follow the current account. Models from the previous account are removed from the picker and the active catalogue is reloaded.
 - **Sync balances**: refresh the balance and usage summary for every listed account one at a time. No inference probes are sent. A failed account shows its own error.
 - **Remove / sign out**: only the selected account and the credentials the plugin stored for it are removed. Signing out of the active account selects the next account if one remains. Changing sites still clears all account sessions, the catalogue and model overrides for this profile.
@@ -60,6 +61,7 @@ Automatic probes were removed in 0.3.25. Upgrade **every** device and restart ol
 |---|---|
 | Settings panel missing | Confirm the exact package name, active profile and restarted DSH process. Use the DSH plugin installer. |
 | Additional verification required | Keep account protection enabled. Check the website's authentication requirements. |
+| LinuxDo authorization fails or does not return | Complete `connect.linux.do` sign-in and any challenge in a normal browser, then paste the full URL shown after returning to this site. It expires in about ten minutes and can be used once; restart after changing the site or active account. |
 | Empty list or 401 | Inspect quota, token and group permissions. A listed model may still be unavailable upstream. |
 | DSH 403 | Open the authenticated DSH page. A reverse proxy must preserve the expected host, protocol and authentication. |
 | Usage missing | Confirm account, site and time range. Retry after the site updates its logs. An unavailable log does not mean zero usage. |

@@ -114,6 +114,7 @@ group("[1] 站点自述与登录");
 await refreshSite();
 equal("站点名与版本", { name: site.siteName, version: site.siteVersion }, { name: "Relay Example", version: "v1.0.0-rc.52" });
 equal("计价货币", { type: site.displayType, symbol: site.symbol, perUnit: site.quotaPerUnit }, { type: "CNY", symbol: "¥", perUnit: 500000 });
+equal("站点公开 LinuxDo OAuth 配置", { enabled: site.linuxdoOAuth, clientId: site.linuxdoClientId }, { enabled: true, clientId: "fake-linuxdo-client" });
 
 const auth = await call("/api/dshapi/auth", { method: "POST", body: { username: "user@example.com", password: "secret" } });
 equal("登录成功", auth.status, 200);

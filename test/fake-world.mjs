@@ -54,6 +54,11 @@ export class FakeGateway {
     this.rewriteTokenName = options.rewriteTokenName;
     this.requireOrigin = options.requireOrigin !== false;
     this.accessTokenTtlMs = options.accessTokenTtlMs ?? 15 * 60_000;
+    this.linuxdoOAuth = options.linuxdoOAuth !== false;
+    this.linuxdoClientId = options.linuxdoClientId ?? "fake-linuxdo-client";
+    this.oauthStates = new Map();
+    this.nextOAuthState = 1;
+    this.oauthQueries = [];
 
     /** @type {Array<{id: number, name: string, key: string, group: string, status: number}>} */
     this.tokens = [];
@@ -144,6 +149,8 @@ export class FakeGateway {
       if (this.pricingDisabled) return this._json({ success: false, message: "not found" }, 404);
       return this._json(this._pricing());
     }
+    if (route === "POST /api/oauth/state") return this._oauthState(body);
+    if (method === "GET" && url.pathname === "/api/oauth/linuxdo") return this._oauthLogin(url);
     if (route === "POST /api/user/login") return this._login(body);
     if (route === "POST /api/user/auth/refresh") return this._refresh(headers);
     if (route === "POST /api/user/auth/logout") return this._json({ success: true, data: {} });
@@ -315,6 +322,44 @@ export class FakeGateway {
     return withCookie;
   }
 
+  _oauthState(body) {
+    if (this.linuxdoOAuth !== true) {
+      return this._json({ success: false, message: "LinuxDo OAuth is not enabled" }, 403);
+    }
+    if (body?.provider !== "linuxdo" || body?.intent !== "login") {
+      return this._json({ success: false, message: "invalid oauth request" }, 400);
+    }
+    const token = `flow-${this.nextOAuthState++}-${Math.random().toString(36).slice(2, 10)}`;
+    const expiresAt = nowSeconds() + 300;
+    this.oauthStates.set(token, { expiresAt });
+    return this._json({ success: true, message: "", data: { flow_token: token, expires_at: expiresAt } });
+  }
+
+  _oauthLogin(url) {
+    const state = String(url.searchParams.get("state") ?? "");
+    const code = String(url.searchParams.get("code") ?? "");
+    this.oauthQueries.push({ state, code });
+    if (!this.oauthStates.has(state)) {
+      return this._respond({ success: false, code: "OAUTH_STATE_MISMATCH", message: "State parameter is empty or mismatched" }, { status: 403 });
+    }
+    this.oauthStates.delete(state);
+    if (code === "") return this._respond({ success: false, message: "Missing code" }, { status: 400 });
+    this.accessToken = this._mintAccess(Date.now() + this.accessTokenTtlMs);
+    return this._respond({
+      success: true,
+      message: "",
+      data: {
+        access_token: this.accessToken,
+        token_type: "Bearer",
+        access_expires_at: nowSeconds() + Math.round(this.accessTokenTtlMs / 1000),
+        session: { sid: `sid-${this.refreshSerial}`, expires_at: nowSeconds() + 30 * 24 * 3600 },
+        user: this._self(),
+      },
+    }, {
+      cookies: [`new_api_refresh=${this.refreshToken}; Path=/api/user/auth; HttpOnly; Secure; SameSite=Strict`],
+    });
+  }
+
   _refresh(headers) {
     if (this.requireOrigin && headers.origin !== "https://relay.example.com") {
       return this._respond({ success: false, code: "AUTH_ORIGIN_FORBIDDEN", message: "request origin is not allowed" }, { status: 403 });
@@ -386,6 +431,8 @@ export class FakeGateway {
         custom_currency_exchange_rate: 1,
         price: 0.5,
         register_enabled: true,
+        linuxdo_oauth: this.linuxdoOAuth === true,
+        linuxdo_client_id: this.linuxdoClientId,
         docs_link: "https://relay.example.com/pricing",
       },
     };
