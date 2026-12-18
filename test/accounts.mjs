@@ -462,7 +462,7 @@ group("[3] LinuxDo OAuth：state 一次性、登录与新增账号");
   w.alice.oauthStateError = undefined;
   equal("被浏览器消费的 state 映射成明确的错误码", result.body.code, "oauth_state_mismatch");
   equal("中文 state 错误映射成 400", result.status, 400);
-  ok("state 错误提示用户按 Esc 停止官方回调", /Esc/.test(JSON.stringify(result.body)), JSON.stringify(result.body));
+  ok("state 错误提示用户屏蔽官方回调请求", /Request blocking|请求屏蔽|屏蔽/.test(JSON.stringify(result.body)), JSON.stringify(result.body));
 
   // The add-account flow gets its OAuth state from the second account, then provisions a fresh
   // per-account credential scope instead of overwriting Alice.
