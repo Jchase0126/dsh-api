@@ -340,7 +340,7 @@ export class FakeGateway {
     const code = String(url.searchParams.get("code") ?? "");
     this.oauthQueries.push({ state, code });
     if (!this.oauthStates.has(state)) {
-      return this._respond({ success: false, code: "OAUTH_STATE_MISMATCH", message: "State parameter is empty or mismatched" }, { status: 403 });
+      return this._respond({ success: false, code: "OAUTH_STATE_MISMATCH", message: this.oauthStateError || "State parameter is empty or mismatched" }, { status: 403 });
     }
     this.oauthStates.delete(state);
     if (code === "") return this._respond({ success: false, message: "Missing code" }, { status: 400 });

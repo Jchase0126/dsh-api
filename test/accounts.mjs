@@ -449,6 +449,21 @@ group("[3] LinuxDo OAuth：state 一次性、登录与新增账号");
   equal("同一个 state 再次使用被拒绝", result.status, 400);
   equal("重放 state 的错误码正确", result.body.code, "oauth_flow_missing");
 
+  // The site's own callback page consumes state before the user can paste the URL. The real
+  // site returns the Chinese equivalent of the English mismatch message in that case.
+  result = await w.call("/api/dshapi/oauth/linuxdo/start", { method: "POST", body: { mode: "login" } });
+  const spentState = new URL(result.body.data.authorizeUrl).searchParams.get("state");
+  w.alice.oauthStates.delete(spentState);
+  w.alice.oauthStateError = "state 参数为空或不匹配";
+  result = await w.call("/api/dshapi/oauth/linuxdo/complete", {
+    method: "POST",
+    body: { callbackUrl: `https://relay.example.com/oauth/linuxdo?code=spent-code&state=${encodeURIComponent(spentState)}` },
+  });
+  w.alice.oauthStateError = undefined;
+  equal("被浏览器消费的 state 映射成明确的错误码", result.body.code, "oauth_state_mismatch");
+  equal("中文 state 错误映射成 400", result.status, 400);
+  ok("state 错误提示用户按 Esc 停止官方回调", /Esc/.test(JSON.stringify(result.body)), JSON.stringify(result.body));
+
   // The add-account flow gets its OAuth state from the second account, then provisions a fresh
   // per-account credential scope instead of overwriting Alice.
   const baseFetch = w.gateway.deps.fetchImpl;
