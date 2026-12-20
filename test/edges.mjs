@@ -15,7 +15,7 @@ import { attempt, equal, group, matches, ok, report } from "./assert.mjs";
 import { FakeCredentials, FakeGateway, SITE, assertJsonValue, tempHome } from "./fake-world.mjs";
 import { NewApiGateway } from "../lib/gateways/newapi/index.js";
 import { encryptPassword } from "../lib/gateways/newapi/api.js";
-import { ModelCatalog, normalizeModels, servesChat } from "../lib/catalog.js";
+import { ModelCatalog, normalizeModels, servesAnthropic, servesChat, servesModel } from "../lib/catalog.js";
 import { PanelStore, clampContext, cleanIds } from "../lib/panel-store.js";
 import { SessionStore } from "../lib/session.js";
 import { makeRoutes } from "../lib/routes.js";
@@ -380,10 +380,26 @@ group("[14] 目录形状与端点能力");
   equal("字符串与对象混排、去重", records.map((model) => model.id), ["a", "b"]);
   equal("上游窗口被保留", records[0].contextWindow, 32000);
   equal("没有端点信息时认为可对话", servesChat(records[0]), true);
-  equal("anthropic-only 不进对话选择器", servesChat({ id: "x", endpoints: ["anthropic"] }), false);
+  equal("servesChat 不把 anthropic-only 当作 chat 模型", servesChat({ id: "x", endpoints: ["anthropic"] }), false);
   equal("同时支持两种端点仍可用", servesChat({ id: "x", endpoints: ["anthropic", "openai"] }), true);
+  equal("anthropic-only 可由 Messages 协议服务", servesAnthropic({ id: "x", endpoints: ["anthropic"] }), true);
+  equal("openai-only 不走 Messages 协议", servesAnthropic({ id: "x", endpoints: ["openai"] }), false);
+  ok("只支持 Anthropic 的模型也算可用模型", servesModel({ id: "x", endpoints: ["anthropic"] }));
+  equal("纯 gemini 模型仍不可用", servesModel({ id: "x", endpoints: ["gemini"] }), false);
   equal("未知形状返回空数组", normalizeModels(undefined).length, 0);
   equal("非数组 data 不报错", normalizeModels({ data: {} }).length, 0);
+
+  const parts = await world();
+  parts.catalog.models = normalizeModels({
+    data: [
+      { id: "chat-one", supported_endpoint_types: ["openai"] },
+      { id: "claude-only", supported_endpoint_types: ["anthropic"] },
+    ],
+  });
+  equal("OpenAI 路由不包含 anthropic-only", parts.catalog.llmModels("openai").map((m) => m.id), ["chat-one"]);
+  equal("Anthropic 路由包含 anthropic-only", parts.catalog.llmModels("anthropic").map((m) => m.id), ["claude-only"]);
+  equal("选模型时 anthropic-only 走 Messages", parts.catalog.protocolFor("claude-only"), "anthropic");
+  equal("选模型时 chat 模型继续走 OpenAI", parts.catalog.protocolFor("chat-one"), "openai");
 }
 
 group("[15] 价格与货币换算");

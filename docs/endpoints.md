@@ -37,6 +37,10 @@ OpenAI 的网关"在控制面上差别很大，而差别正好是这类插件最
 | GET | `/api/data/self` | 按桶汇总的消耗 | 桶大小由 `data_export_default_time` 决定（本站在小时级） |
 | GET | `/api/user/aff` | 邀请码 | |
 | GET | `/v1/models` | 令牌能调的模型 | 纯 OpenAI 形状，`id` 之外没有别的信息 |
+| POST | `/v1/chat/completions` | OpenAI 兼容模型推理 | 选择的模型声明 `openai` 端点 |
+| POST | `/v1/messages` | Anthropic Messages 模型推理 | 选择的模型仅声明 `anthropic` 端点；使用 API Key（`x-api-key`） |
+
+模型目录保留声明 `openai` 或 `anthropic` 端点的模型；同一模型两者都有时优先 OpenAI 兼容端点，否则使用 Anthropic Messages。只声明其他协议（例如 Gemini 原生）的模型不会出现在选择器中。
 
 ## 从 `/api/pricing` 推出的事实
 

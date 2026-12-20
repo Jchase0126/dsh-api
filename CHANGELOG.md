@@ -4,6 +4,7 @@
 
 ## 未发布
 
+- 模型调用新增 Anthropic Messages 协议支持：模型目录保留只声明 `anthropic` 端点的模型，并按每款模型的 `supported_endpoint_types` 自动选择 OpenAI `/v1/chat/completions` 或 Anthropic `/v1/messages` 传输（两者都有时优先 OpenAI 兼容）；新增 `@dsh-ai-providers/anthropic` 依赖、按协议的模型路由与 `test/anthropic.mjs` 的回环服务器回归测试。未知或仅支持其他协议（如 Gemini 原生）的模型会在发请求前明确报错。
 - 新增 LinuxDo OAuth 登录与多账号添加：支持站点公开的 `linuxdo_oauth` / `linuxdo_client_id`；授权页在普通浏览器打开，用户将回调链接粘回插件完成登录。后端保存一次性、有时效的 `state`，校验站点、回调路径与添加模式下的当前账号；不改写现有站点公开字段或密码登录流程。**注意：New API 的官方回调页会立即兑换并消费一次性 `state`，按 Esc 往往来不及**；请在**接收回调的同一个浏览器标签页**按 F12 →「网络 / Network」→ 新版「请求条件 / Request conditions」（旧版「请求屏蔽 / Request blocking」），添加并启用带协议规则的 `*://anyrouter.top/api/oauth/linuxdo*`，再从插件复制授权链接粘贴到该标签页地址栏完成授权（不要让插件另开新标签页）。规则生效时回调页报错也没关系，地址栏会保留完整回调链接；若仍进入 dashboard，说明规则未在该标签页生效。识别站点的中文 “state 参数为空或不匹配” 回包并给出重新发起提示。新增 `test/accounts.mjs` 中的 LinuxDo OAuth 回归与 `test/fake-world.mjs` 的假站点 OAuth 端点。
 - 适配阿里云 ESA/WAF 的 `acw_sc__v2` 挑战：New API 请求先遇到 HTTP 200 HTML 挑战页时，本地计算边缘 cookie 后重试一次，避免把挑战页误报成非 JSON 响应。不执行远端脚本，只保留站点边缘的短期 cookie。
 - 新增多账号同步管理：在「AI 网关 → 账号 → 多账号管理」中添加、切换、移除多个站点账号，并逐个同步余额与用量；每个账号使用独立的凭据引用、凭据记录和面板文件，登录失败不会覆盖已有账号。退出当前账号后有其他账号时会自动回退到下一个账号，切换站点仍清空全部账号。账号元数据意外为空但默认登录仍有效时自动恢复显示，不再把已登录状态显示成“暂无已保存的账号”。

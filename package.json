@@ -1,7 +1,7 @@
 {
   "name": "dsh-apis",
-  "version": "0.5.3",
-  "description": "New API 中转站 for DeepSeek Harness (DSH) · 接入 SVP AI 或自建 New API，管理令牌、模型与分组价格，查看额度和用量。同步目录、诊断不发起推理。",
+  "version": "0.6.0",
+  "description": "New API 中转站 for DeepSeek Harness (DSH) · 接入 SVP AI 或自建 New API，支持 OpenAI 兼容与 Anthropic Messages 模型，管理令牌、模型与分组价格，查看额度和用量。同步目录、诊断不发起推理。",
   "type": "module",
   "license": "GPL-3.0-only",
   "main": "./lib/index.js",
@@ -62,6 +62,7 @@
     }
   },
   "dependencies": {
+    "@dsh-ai-providers/anthropic": "0.7.0",
     "@dsh-ai-providers/core": "0.7.0",
     "@dsh-ai-providers/openai-compatible": "0.7.0"
   },
