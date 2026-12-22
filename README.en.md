@@ -41,9 +41,10 @@ Starting with 0.4.0, open **Settings → AI 网关 → 账号 → 多账号管�
 - **Add with LinuxDo**: choose **用 LinuxDo 添加账号** after opening **添加账号**. Block `*://anyrouter.top/api/oauth/linuxdo*` in browser DevTools as described above, authorize, then paste the callback URL from the address bar. The new account is provisioned in its own credential slot. If it reports a `state` mismatch, the site's page already consumed that callback; start the authorization again.
 - **Switch account**: quota, usage, diagnostics and the model catalogue follow the current account. Models from the previous account are removed from the picker and the active catalogue is reloaded.
 - **Sync balances**: refresh the balance and usage summary for every listed account one at a time. No inference probes are sent. A failed account shows its own error.
+- **Automatic check-in**: after local startup and during each sweep, the plugin checks every stored account and sends a check-in only when the site enables check-in and today's check-in is still available. Automatic sweeps are enabled by default and run at most once every 30 minutes; the manual **立即签到** button bypasses that interval. Each account row shows today's status, the latest reward and any error. Check-in calls only the site's control API and sends no inference requests. If a site requires human verification such as Turnstile, the plugin does not bypass it and records the failure. Set `autoCheckin: false` in configuration to disable automatic check-in.
 - **Remove / sign out**: only the selected account and the credentials the plugin stored for it are removed. Signing out of the active account selects the next account if one remains. Changing sites still clears all account sessions, the catalogue and model overrides for this profile.
 
-Display metadata lives in `dshapi-accounts.json` for the profile (a profile suffix is added for non-default profiles). It holds only usernames, site metadata and balance summaries; access tokens, refresh cookies and API keys remain in the DSH credential service with a separate reference and panel file per account.
+Display metadata lives in `dshapi-accounts.json` for the profile (a profile suffix is added for non-default profiles). It holds only usernames, site metadata, balance summaries and check-in results; access tokens, refresh cookies and API keys remain in the DSH credential service with a separate reference and panel file per account.
 
 ## Charges and records
 
@@ -81,8 +82,9 @@ To pin a self-hosted site, merge the following entry into your profile's `cordis
     retries: 0
     billableSessionTitles: false
     autoDefaultModel: false
+    autoCheckin: true
 ```
 
-Management calls use `controlTimeoutMs` (12000). The model request and idle limits are `requestTimeoutMs` and `streamIdleTimeoutMs` (300000 each). All values are in milliseconds.
+Management calls, including check-in, use `controlTimeoutMs` (12000). The model request and idle limits are `requestTimeoutMs` and `streamIdleTimeoutMs` (300000 each). All values are in milliseconds. `autoCheckin` defaults to true; it can also be triggered manually for each account from the account panel.
 
 [Security](docs/security.md) · [Endpoints](docs/endpoints.md) · [Development](DEVELOPMENT.md) · [Gateway interface](docs/gateway-plugging.md) · [GPL-3.0-only](LICENSE)

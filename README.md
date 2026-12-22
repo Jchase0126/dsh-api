@@ -41,9 +41,10 @@ dsh plugin --profile web add dsh-apis@latest
 - **用 LinuxDo 添加账号**：点**添加账号**后选择**用 LinuxDo 添加账号**；先按上一节在浏览器屏蔽 `*://anyrouter.top/api/oauth/linuxdo*`，授权完成后粘回地址栏的回调链接，新账号会登录在独立的凭据槽里。若提示 `state` 不匹配，说明官方页面已消费该链接，请重新发起授权。
 - **切换账号**：额度、用量、诊断和模型目录随即改用当前账号。上一账号的模型不会留在选择器里，插件会重新读取当前账号的目录。
 - **同步余额**：逐个更新账号列表里的余额与用量摘要，不发送模型推理请求。某个账号失败时会在该账号上显示原因。
+- **自动签到**：插件在本机启动后及每次巡检时逐个账号检查，站点已启用签到且当天尚未签到时才签到。自动巡检默认开启，每 30 分钟最多一次；手动点**立即签到**不受该间隔限制。账号行会显示今日状态、最近奖励与错误，签到只访问站点控制接口，不发送模型推理请求。站点若要求 Turnstile 等人工校验，插件不会绕过或伪装，只记录失败原因。配置中设 `autoCheckin: false` 可关闭自动签到。
 - **移除账号 / 退出**：只清理选中账号及插件为它保存的凭据；退出当前账号后有其他账号则会自动切换到下一个。切换站点仍会清空本 profile 的全部账号登录态、目录和模型覆盖。
 
-账号显示信息保存在 profile 的 `dshapi-accounts.json`（非默认 profile 带后缀），只含用户名、站点和余额摘要等元数据；access token、刷新 cookie 和 API key 仍由 DSH 凭据服务保存，每个账号使用独立引用与面板文件。
+账号显示信息保存在 profile 的 `dshapi-accounts.json`（非默认 profile 带后缀），只含用户名、站点、余额摘要和签到结果等元数据；access token、刷新 cookie 和 API key 仍由 DSH 凭据服务保存，每个账号使用独立引用与面板文件。
 
 ## 什么会产生费用
 
@@ -87,8 +88,9 @@ dsh plugin --profile web add dsh-apis@latest
     retries: 0
     billableSessionTitles: false
     autoDefaultModel: false
+    autoCheckin: true
 ```
 
-`controlTimeoutMs` 默认 12000，控制账号、目录等单次请求。`requestTimeoutMs` 与 `streamIdleTimeoutMs` 默认 300000，分别控制模型请求与流式空闲时间。`autoDefaultModel` 为主动启用的自动设置项。更改重试或标题选项前请考虑额外费用。
+`controlTimeoutMs` 默认 12000，控制账号、目录、签到等单次请求。`requestTimeoutMs` 与 `streamIdleTimeoutMs` 默认 300000，分别控制模型请求与流式空闲时间。`autoDefaultModel` 为主动启用的自动设置项。`autoCheckin` 默认开启自动签到，也可在账号面板逐个手动签到。更改重试或标题选项前请考虑额外费用。
 
 [账户、令牌与隐私](docs/security.md) · [实际使用的接口与计费字段](docs/endpoints.md) · [开发与离线测试](DEVELOPMENT.md) · [接入新的站点实现](docs/gateway-plugging.md) · [GPL-3.0-only](LICENSE)

@@ -23,6 +23,8 @@ OpenAI 的网关"在控制面上差别很大，而差别正好是这类插件最
 | POST | `/api/user/auth/refresh` | 续期 | 需要 `Origin` 命中站点自己的地址（`SESSION_COOKIE_TRUSTED_URL`），否则 403；每次续期都轮换 cookie |
 | POST | `/api/user/auth/logout` | 撤销当前会话 | 可选，失败不影响本地退出 |
 | GET | `/api/user/self` | 账号资料 | `quota` / `used_quota` / `request_count` / `group` |
+| GET | `/api/user/checkin` | 签到状态与记录 | `enabled`、`min_quota`、`max_quota`、`stats.checked_in_today`、`records` |
+| POST | `/api/user/checkin` | 每日签到 | 站点已启用且当天未签到时调用；返回 `{quota_awarded, checkin_date}`，业务失败是 `200 + success:false` |
 | GET | `/api/user/self/groups` | 可用分组与倍率 | `{default:{desc,ratio}}` |
 | GET | `/api/user/models` | 账号可用的模型 id | 不需要 API Key，比 `/v1/models` 便宜 |
 | GET | `/api/token/?p=1&page_size=100&size=100` | 令牌列表 | **`key` 是掩码**，`Order("id desc")` |
@@ -64,3 +66,5 @@ OpenAI 的网关"在控制面上差别很大，而差别正好是这类插件最
 按量模型每百万输入的基础价为 `1,000,000 × model_ratio ÷ quota_per_unit`，输出另乘 `completion_ratio`。按次模型用 `model_price`。展示时应用可用的分组倍率和站点货币规则。`TOKENS` 模式保留原始额度单位。历史账单和剩余额度已经过站点结算，不能再乘费率。
 
 管理接口使用单次超时和会话续期。需要重新授权时请回登录页。令牌创建、删除、兑换等写操作不会在未确认结果时自动重放。
+
+自动签到只使用 `/api/user/checkin` 的 GET/POST：先读取各账号的 `stats.checked_in_today`，已签到或站点未启用时不 POST。该写操作不会在上层重试；自动巡检至多每 30 分钟一次，手动「立即签到」不受该间隔限制。

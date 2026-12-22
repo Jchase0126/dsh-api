@@ -30,6 +30,8 @@
 | `logs(session, options, signal?)` | `{page, items, total}` | 面板不显示用量明细 |
 | `quotaDates(session, options, signal?)` | `Array` | 用量条只显示账户累计 |
 | `affCode(session, signal?)` | `string` | 不显示邀请码 |
+| `checkinStatus(session, signal?)` | `{enabled, min_quota?, max_quota?, stats?}` | 不执行签到 |
+| `checkin(session, signal?)` | `{quota_awarded?, checkin_date?}` | 不执行签到；仅在状态显示今日未签到时 POST 一次 |
 
 ## 形状
 

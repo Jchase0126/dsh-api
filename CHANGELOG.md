@@ -4,6 +4,7 @@
 
 ## 未发布
 
+- 新增多账号自动签到：默认开启 `autoCheckin`，本机启动后和巡检时逐个账号读取 New API `/api/user/checkin` 状态，仅在站点已启用且今日未签到时提交一次签到；自动巡检每 30 分钟最多一次，手动「立即签到」不受该限制。账号行显示今日状态、最近奖励、次数与错误；单账号失败不影响其他账号。签到只访问控制接口，不发送推理请求；站点要求 Turnstile 等人工校验时只记录失败，不绕过。新增 `test/accounts.mjs` 的自动签到测试及假站点签到接口。
 - 模型调用新增 Anthropic Messages 协议支持：模型目录保留只声明 `anthropic` 端点的模型，并按每款模型的 `supported_endpoint_types` 自动选择 OpenAI `/v1/chat/completions` 或 Anthropic `/v1/messages` 传输（两者都有时优先 OpenAI 兼容）；新增 `@dsh-ai-providers/anthropic` 依赖、按协议的模型路由与 `test/anthropic.mjs` 的回环服务器回归测试。未知或仅支持其他协议（如 Gemini 原生）的模型会在发请求前明确报错。
 - 新增 LinuxDo OAuth 登录与多账号添加：支持站点公开的 `linuxdo_oauth` / `linuxdo_client_id`；授权页在普通浏览器打开，用户将回调链接粘回插件完成登录。后端保存一次性、有时效的 `state`，校验站点、回调路径与添加模式下的当前账号；不改写现有站点公开字段或密码登录流程。**注意：New API 的官方回调页会立即兑换并消费一次性 `state`，按 Esc 往往来不及**；请在**接收回调的同一个浏览器标签页**按 F12 →「网络 / Network」→ 新版「请求条件 / Request conditions」（旧版「请求屏蔽 / Request blocking」），添加并启用带协议规则的 `*://anyrouter.top/api/oauth/linuxdo*`，再从插件复制授权链接粘贴到该标签页地址栏完成授权（不要让插件另开新标签页）。规则生效时回调页报错也没关系，地址栏会保留完整回调链接；若仍进入 dashboard，说明规则未在该标签页生效。识别站点的中文 “state 参数为空或不匹配” 回包并给出重新发起提示。新增 `test/accounts.mjs` 中的 LinuxDo OAuth 回归与 `test/fake-world.mjs` 的假站点 OAuth 端点。
 - 适配阿里云 ESA/WAF 的 `acw_sc__v2` 挑战：New API 请求先遇到 HTTP 200 HTML 挑战页时，本地计算边缘 cookie 后重试一次，避免把挑战页误报成非 JSON 响应。不执行远端脚本，只保留站点边缘的短期 cookie。

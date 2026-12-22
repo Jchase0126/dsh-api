@@ -59,6 +59,13 @@ export class FakeGateway {
     this.oauthStates = new Map();
     this.nextOAuthState = 1;
     this.oauthQueries = [];
+    this.checkinEnabled = options.checkinEnabled !== false;
+    this.checkinReward = options.checkinReward ?? 12_500_000;
+    this.checkinMinQuota = options.checkinMinQuota ?? this.checkinReward;
+    this.checkinMaxQuota = options.checkinMaxQuota ?? this.checkinReward;
+    this.checkinRecords = [];
+    /** Set to an error message to make the next POST answer a New API business failure. */
+    this.checkinFailure = undefined;
 
     /** @type {Array<{id: number, name: string, key: string, group: string, status: number}>} */
     this.tokens = [];
@@ -189,6 +196,7 @@ export class FakeGateway {
     if (authorized !== undefined) return authorized;
 
     if (url.pathname === "/api/user/self") return this._json({ success: true, data: this._self() });
+    if (url.pathname === "/api/user/checkin") return this._checkin(method);
     if (url.pathname === "/api/user/self/groups") {
       return this._json({ success: true, data: { default: { desc: "Default", ratio: 1 }, vip: { desc: "VIP", ratio: 1.5 } } });
     }
@@ -271,6 +279,44 @@ export class FakeGateway {
       text: async () => text,
       json: async () => JSON.parse(text),
     };
+  }
+
+  _checkinStats() {
+    const today = new Date().toISOString().slice(0, 10);
+    const totalQuota = this.checkinRecords.reduce((sum, record) => sum + Number(record.quota_awarded ?? 0), 0);
+    return {
+      total_quota: totalQuota,
+      total_checkins: this.checkinRecords.length,
+      checkin_count: this.checkinRecords.length,
+      checked_in_today: this.checkinRecords.some((record) => record.checkin_date === today),
+      records: this.checkinRecords.map((record) => ({ ...record })),
+    };
+  }
+
+  _checkin(method) {
+    if (method === "GET") {
+      return this._json({
+        success: true,
+        data: {
+          enabled: this.checkinEnabled,
+          min_quota: this.checkinMinQuota,
+          max_quota: this.checkinMaxQuota,
+          stats: this._checkinStats(),
+        },
+      });
+    }
+    if (!this.checkinEnabled) return this._json({ success: false, message: "Check-in feature is not enabled" });
+    if (this._checkinStats().checked_in_today) {
+      return this._json({ success: false, message: "Already checked in today" });
+    }
+    if (typeof this.checkinFailure === "string") {
+      return this._json({ success: false, message: this.checkinFailure });
+    }
+    const date = new Date().toISOString().slice(0, 10);
+    const reward = Math.max(this.checkinMinQuota, Math.min(this.checkinMaxQuota, this.checkinReward));
+    this.checkinRecords.unshift({ checkin_date: date, quota_awarded: reward });
+    this.quota += reward;
+    return this._json({ success: true, message: "Check-in successful", data: { quota_awarded: reward, checkin_date: date } });
   }
 
   _respond(payload, { status = 200, cookies = [] } = {}) {
@@ -431,6 +477,7 @@ export class FakeGateway {
         custom_currency_exchange_rate: 1,
         price: 0.5,
         register_enabled: true,
+        checkin_enabled: this.checkinEnabled,
         linuxdo_oauth: this.linuxdoOAuth === true,
         linuxdo_client_id: this.linuxdoClientId,
         docs_link: "https://relay.example.com/pricing",

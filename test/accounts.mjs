@@ -25,6 +25,7 @@ import { PanelStore } from "../lib/panel-store.js";
 import { ModelCatalog } from "../lib/catalog.js";
 import { NewApiGateway } from "../lib/gateways/newapi/index.js";
 import { makeRoutes } from "../lib/routes.js";
+import { CheckinService } from "../lib/checkin.js";
 
 const home = await tempHome();
 const quiet = { info() {}, warn() {} };
@@ -144,6 +145,7 @@ async function multiWorld() {
     requestTimeoutMs: 5000,
     controlTimeoutMs: 5000,
     autoDefaultModel: false,
+    autoCheckin: true,
     showSidebarQuota: true,
     billableSessionTitles: false,
     resetPasswordUrl: "",
@@ -204,10 +206,15 @@ async function multiWorld() {
   });
   let site = {};
   let announced = 0;
+  const clock = { now: Date.now() };
+  const checkin = new CheckinService({
+    gateway, accounts, cfg: () => config, logger: quiet, now: () => clock.now,
+  });
   const routes = makeRoutes({
     gateway,
     session,
     accounts,
+    checkin,
     catalog,
     panel,
     cfg: () => config,
@@ -224,7 +231,7 @@ async function multiWorld() {
   });
   return {
     credentials, alice, bob, gateway, accounts, accountsPath, panelPath, modelsPath,
-    removedPanels, session, panel, catalog, routes, call: caller(routes),
+    removedPanels, session, panel, catalog, routes, checkin, clock, config, call: caller(routes),
     newAccountStore, announcedCount: () => announced,
   };
 }
@@ -487,6 +494,114 @@ group("[3] LinuxDo OAuth：state 一次性、登录与新增账号");
   result = await w.call("/api/dshapi/oauth/linuxdo/start", { method: "POST", body: { mode: "login" } });
   equal("站点未开启 LinuxDo 登录时被拒绝", result.status, 400);
   equal("未开启 LinuxDo 的错误码正确", result.body.code, "linuxdo_disabled");
+}
+
+group("[4] 多账号自动签到：逐账号检查、奖励、错误隔离与节流");
+{
+  const w = await multiWorld();
+  let result = await w.call("/api/dshapi/auth", { method: "POST", body: { username: "alice@example.com", password: "secret" } });
+  equal("Alice 登录成功", result.status, 200);
+  result = await w.call("/api/dshapi/accounts/add", {
+    method: "POST",
+    body: { username: "bob@example.com", password: "secret", label: "Bob" },
+  });
+  equal("Bob 添加成功", result.status, 200);
+  const bobId = w.accounts.activeId;
+  ok("Bob 有独立账号 id", bobId !== DEFAULT_ACCOUNT_ID, bobId);
+  const posts = (fake) => fake.calls.filter((entry) => entry.path === "/api/user/checkin" && entry.method === "POST").length;
+
+  // Bob's site has check-in disabled; Alice's site grants a fixed reward.
+  w.bob.checkinEnabled = false;
+  const aliceQuota = w.alice.quota;
+  result = await w.call("/api/dshapi/accounts/checkin", { method: "POST", body: {} });
+  equal("立即签到请求成功", result.status, 200);
+  let rows = result.body.data.results;
+  let state = result.body.data.state;
+  let aliceRow = rows.find((entry) => entry.id === DEFAULT_ACCOUNT_ID);
+  let bobRow = rows.find((entry) => entry.id === bobId);
+  ok("Alice 获得签到奖励", aliceRow?.ok === true && aliceRow?.skipped === false && aliceRow?.reason === "checked_in" && aliceRow?.quotaAwarded === 12_500_000, JSON.stringify(aliceRow));
+  equal("Alice 余额增加了奖励", w.alice.quota, aliceQuota + 12_500_000);
+  ok("站点未开启签到时 Bob 被跳过", bobRow?.ok === true && bobRow?.skipped === true && bobRow?.reason === "disabled", JSON.stringify(bobRow));
+  equal("站点未开启签到时不 POST", posts(w.bob), 0);
+  let aliceMeta = state.accounts.find((entry) => entry.id === DEFAULT_ACCOUNT_ID);
+  equal("状态带 autoCheckin", state.autoCheckin, true);
+  equal("Alice 今日已签到写入状态", aliceMeta?.checkinToday, true);
+  equal("Alice 奖励写入状态", aliceMeta?.checkinQuota, 12_500_000);
+  equal("Alice 签到次数写入状态", aliceMeta?.checkinCount, 1);
+  ok("Alice 签到日期写入状态", typeof aliceMeta?.checkinDate === "string" && aliceMeta.checkinDate.length > 0, JSON.stringify(aliceMeta));
+  const accountFile = JSON.parse(await readFile(w.accountsPath, "utf8"));
+  const bobMeta = accountFile.accounts.find((entry) => entry.id === bobId);
+  equal("Bob 的禁用状态已保存", bobMeta?.checkinEnabled, false);
+  ok("账号文件中没有 access token", !JSON.stringify(accountFile).includes(w.alice.accessToken));
+
+  // A second run notices today's record and must not POST again.
+  result = await w.call("/api/dshapi/accounts/checkin", { method: "POST", body: {} });
+  rows = result.body.data.results;
+  state = result.body.data.state;
+  aliceRow = rows.find((entry) => entry.id === DEFAULT_ACCOUNT_ID);
+  ok("第二次运行不再签到而是读取今日记录", aliceRow?.ok === true && aliceRow?.skipped === true && aliceRow?.reason === "checked", JSON.stringify(aliceRow));
+  equal("第二次运行没有再次 POST", posts(w.alice), 1);
+  aliceMeta = state.accounts.find((entry) => entry.id === DEFAULT_ACCOUNT_ID);
+  equal("已签到奖励从站点记录恢复", aliceMeta?.checkinQuota, 12_500_000);
+  equal("重复运行不会增加签到次数", aliceMeta?.checkinCount, 1);
+
+  // A failure in one account must be recorded and must not block the others.
+  w.bob.checkinEnabled = true;
+  w.bob.checkinFailure = "upstream channel unavailable";
+  result = await w.call("/api/dshapi/accounts/checkin", { method: "POST", body: {} });
+  equal("部分账号失败时接口仍返回 200", result.status, 200);
+  rows = result.body.data.results;
+  state = result.body.data.state;
+  aliceRow = rows.find((entry) => entry.id === DEFAULT_ACCOUNT_ID);
+  bobRow = rows.find((entry) => entry.id === bobId);
+  ok("Bob 失败不影响 Alice 成功检查", aliceRow?.ok === true, JSON.stringify(aliceRow));
+  ok("Bob 的失败被明确返回", bobRow?.ok === false && bobRow?.reason === "error" && /upstream channel unavailable/.test(bobRow?.error ?? ""), JSON.stringify(bobRow));
+  let bobAfterFailure = state.accounts.find((entry) => entry.id === bobId);
+  ok("Bob 的失败写入元数据", /upstream channel unavailable/.test(bobAfterFailure?.checkinError ?? ""), JSON.stringify(bobAfterFailure));
+  equal("Bob 失败时 checkinToday 保持 false", bobAfterFailure?.checkinToday, false);
+  w.bob.checkinFailure = undefined;
+  result = await w.call("/api/dshapi/accounts/checkin", { method: "POST", body: {} });
+  rows = result.body.data.results;
+  state = result.body.data.state;
+  bobRow = rows.find((entry) => entry.id === bobId);
+  ok("故障恢复后 Bob 签到成功", bobRow?.ok === true && bobRow?.skipped === false && bobRow?.quotaAwarded === 12_500_000, JSON.stringify(bobRow));
+  bobAfterFailure = state.accounts.find((entry) => entry.id === bobId);
+  equal("成功签到后清除错误", bobAfterFailure?.checkinError, null);
+  equal("Bob 今日已签到写入状态", bobAfterFailure?.checkinToday, true);
+  equal("Bob 余额包含签到奖励", w.bob.quota, 8_000_000 + 12_500_000);
+}
+{
+  // Auto check-in obeys the interval, while the manual route always runs.
+  const w = await multiWorld();
+  await w.call("/api/dshapi/auth", { method: "POST", body: { username: "alice@example.com", password: "secret" } });
+  const posts = () => w.alice.calls.filter((entry) => entry.path === "/api/user/checkin" && entry.method === "POST").length;
+  let run = await w.checkin.run({ manual: false });
+  ok("首次自动签到成功", run.results[0]?.ok === true && run.results[0]?.skipped === false, JSON.stringify(run));
+  equal("首次自动签到 POST 一次", posts(), 1);
+  const callsAfterFirst = w.alice.callCount("/api/user/checkin");
+  w.clock.now += 60_000;
+  run = await w.checkin.run({ manual: false });
+  equal("30 分钟内自动签到被节流", run.reason, "throttled");
+  equal("节流期间不请求站点", w.alice.callCount("/api/user/checkin"), callsAfterFirst);
+  w.clock.now += 30 * 60_000;
+  run = await w.checkin.run({ manual: false });
+  ok("间隔过后再次检查但没有重复 POST", run.results[0]?.ok === true && run.results[0]?.skipped === true, JSON.stringify(run));
+  equal("再次检查仍只有一次 POST", posts(), 1);
+}
+{
+  // Disabling auto check-in only affects the timer; manual check-in still works.
+  const w = await multiWorld();
+  w.config.autoCheckin = false;
+  await w.call("/api/dshapi/auth", { method: "POST", body: { username: "alice@example.com", password: "secret" } });
+  let result = await w.call("/api/dshapi/status");
+  equal("状态显示自动签到已关闭", result.body.data.autoCheckin, false);
+  let run = await w.checkin.run({ manual: false });
+  equal("关闭后自动签到被跳过", run.reason, "disabled");
+  equal("关闭后没有签到请求", w.alice.callCount("/api/user/checkin"), 0);
+  result = await w.call("/api/dshapi/accounts/checkin", { method: "POST", body: {} });
+  equal("关闭自动签到后仍可手动签到", result.status, 200);
+  ok("手动签到拿到奖励", result.body.data.results[0]?.ok === true && result.body.data.results[0]?.skipped === false, JSON.stringify(result.body.data.results));
+  equal("手动签到 POST 一次", w.alice.calls.filter((entry) => entry.path === "/api/user/checkin" && entry.method === "POST").length, 1);
 }
 
 report();
