@@ -40,6 +40,7 @@ export class FakeGateway {
    * @param {string} [options.password]
    * @param {number} [options.quota]
    * @param {boolean} [options.pricingDisabled] make `/api/pricing` 404
+   * @param {boolean} [options.dynamicPricing] add one `tiered_expr` row to `/api/pricing`
    * @param {boolean} [options.requireOrigin] reject a refresh without the site's own Origin
    * @param {number} [options.accessTokenTtlMs] set short to force a refresh
    */
@@ -50,6 +51,7 @@ export class FakeGateway {
     this.usedQuota = 42_000;
     this.requestCount = 7;
     this.pricingDisabled = options.pricingDisabled === true;
+    this.dynamicPricing = options.dynamicPricing === true;
     /** When set, a created token's name is rewritten server-side (a real build trims/limits it). */
     this.rewriteTokenName = options.rewriteTokenName;
     this.requireOrigin = options.requireOrigin !== false;
@@ -152,10 +154,6 @@ export class FakeGateway {
     const route = `${method} ${url.pathname}`;
 
     if (url.pathname === "/api/status") return this._json(this._status());
-    if (url.pathname === "/api/pricing") {
-      if (this.pricingDisabled) return this._json({ success: false, message: "not found" }, 404);
-      return this._json(this._pricing());
-    }
     if (route === "POST /api/oauth/state") return this._oauthState(body);
     if (method === "GET" && url.pathname === "/api/oauth/linuxdo") return this._oauthLogin(url);
     if (route === "POST /api/user/login") return this._login(body);
@@ -195,6 +193,10 @@ export class FakeGateway {
     const authorized = this._checkBearer(bearer);
     if (authorized !== undefined) return authorized;
 
+    if (url.pathname === "/api/pricing") {
+      if (this.pricingDisabled) return this._json({ success: false, message: "not found" }, 404);
+      return this._json(this._pricing());
+    }
     if (url.pathname === "/api/user/self") return this._json({ success: true, data: this._self() });
     if (url.pathname === "/api/user/checkin") return this._checkin(method);
     if (url.pathname === "/api/user/self/groups") {
@@ -486,20 +488,37 @@ export class FakeGateway {
   }
 
   _pricing() {
+    const data = MODELS.map((model) => ({
+      model_name: model.id,
+      description: `${model.id} 的说明`,
+      tags: model.tags,
+      model_ratio: model.ratio ?? 0,
+      model_price: model.price ?? 0,
+      completion_ratio: model.completion ?? 0,
+      cache_ratio: model.cache ?? 0,
+      quota_type: model.quotaType ?? 0,
+      enable_groups: ["default"],
+      supported_endpoint_types: model.endpoints,
+    }));
+    if (this.dynamicPricing) {
+      data.push({
+        model_name: "dynamic-expr",
+        description: "表达式计费示例",
+        tags: "对话,128K",
+        model_ratio: 37.5,
+        model_price: 0,
+        completion_ratio: 4,
+        cache_ratio: 0,
+        quota_type: 0,
+        enable_groups: ["default"],
+        supported_endpoint_types: ["anthropic"],
+        billing_mode: "tiered_expr",
+        billing_expr: 'tier("base", p * 2 + c * 10 + cr * 0.1)',
+      });
+    }
     return {
       success: true,
-      data: MODELS.map((model) => ({
-        model_name: model.id,
-        description: `${model.id} 的说明`,
-        tags: model.tags,
-        model_ratio: model.ratio ?? 0,
-        model_price: model.price ?? 0,
-        completion_ratio: model.completion ?? 0,
-        cache_ratio: model.cache ?? 0,
-        quota_type: model.quotaType ?? 0,
-        enable_groups: ["default"],
-        supported_endpoint_types: model.endpoints,
-      })),
+      data,
       group_ratio: { default: 1, vip: 1.5 },
       usable_group: { default: "Default", vip: "VIP" },
       vendors: [{ id: 1, name: "Anthropic" }],

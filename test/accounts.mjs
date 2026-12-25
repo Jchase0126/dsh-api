@@ -196,6 +196,7 @@ async function multiWorld() {
   const panel = forward(() => accounts.panel());
   const catalog = new ModelCatalog({
     api: gateway,
+    pricing: (signal) => session.control((active, callSignal) => gateway.pricing(active, callSignal), signal),
     cachePath: () => modelsPath,
     apiBase: () => SITE,
     apiKey: () => session.apiKey(),

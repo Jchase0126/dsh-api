@@ -42,6 +42,7 @@ await panel.load();
 
 const catalog = new ModelCatalog({
   api: gateway,
+  pricing: (signal) => session.control((active, callSignal) => gateway.pricing(active, callSignal), signal),
   cachePath: () => home.path("models.json"),
   apiBase: () => SITE,
   apiKey: () => session.apiKey(),
@@ -147,7 +148,7 @@ equal("识图能力", byId.get("seer").vision, true);
 equal("思考能力", byId.get("reasoner").reasoning, true);
 ok("没有思考标签就没有思考等级", catalog.reasoningFor("cheap-chat") === undefined);
 
-const table = buildFactTable(await gateway.pricing());
+const table = buildFactTable(await gateway.pricing(await session.read()));
 equal("价格表读取了 7 个模型", table.facts.size, 7);
 const cheap = pricePerMTokens(table.facts.get("cheap-chat"), { quotaPerUnit: 500000, groupRatio: 1 });
 equal("每 1M 输入价格", cheap.input, 1);

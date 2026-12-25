@@ -20,7 +20,7 @@ import { PanelStore, clampContext, cleanIds } from "../lib/panel-store.js";
 import { SessionStore } from "../lib/session.js";
 import { makeRoutes } from "../lib/routes.js";
 import { GatewayError, explainGatewayMessage, findSetCookie, isMaskedKey, maskSecret, readableMessage } from "../lib/util.js";
-import { buildFactTable, factsFromPricing, formatQuota, moneyFromStatus, parseContextTag, pricePerMTokens } from "../lib/pricing.js";
+import { buildFactTable, factsFromPricing, formatQuota, moneyFromStatus, parseBillingExpression, parseContextTag, pricePerMTokens } from "../lib/pricing.js";
 import { pickToken, assertUsableKey } from "../lib/provision.js";
 import { resolveConfig } from "../lib/config.js";
 
@@ -50,6 +50,7 @@ async function world(options = {}) {
   await panel.load();
   const catalog = new ModelCatalog({
     api: gateway,
+    pricing: (signal) => session.control((active, callSignal) => gateway.pricing(active, callSignal), signal),
     cachePath: () => home.path(`models-${sequence}.json`),
     apiBase: () => options.site ?? SITE,
     apiKey: () => session.apiKey(),
@@ -1490,6 +1491,61 @@ group("[58] 普通有余额站点与已缓存目录不会因核对余额反复�
   equal("已有目录不重复拉取", listCount(), reads);
   equal("已有正常目录不重复通知", releases, notices);
   equal("金额变更不触发推理", parts.fake.calls.filter(r => r.path.includes("completions")).length, 0);
+}
+
+group("[59] 动态计费表达式与登录后的价格表");
+{
+  const expression = 'tier("base", p * 2 + c * 10 + cr * 0.1)';
+  const parsed = parseBillingExpression(expression);
+  equal("解析线性动态计费", parsed, { input: 2, output: 10, cached: 0.1, expression });
+  equal("支持带版本前缀的表达式", parseBillingExpression("v1:tier('base', (p * 2 + c * 10))"), {
+    input: 2, output: 10, expression: "v1:tier('base', (p * 2 + c * 10))",
+  });
+  ok("不执行任意符号", parseBillingExpression('tier("base", p * 2 + header("x"))') === undefined);
+  ok("不猜条件表达式", parseBillingExpression('tier("base", p * 2) ||| request.headers.x == "a"') === undefined);
+  ok("不支持非线性表达式", parseBillingExpression('tier("base", p * c)') === undefined);
+  ok("不支持带固定常数项的表达式", parseBillingExpression('tier("base", p * 2 + 1)') === undefined);
+
+  const row = {
+    model_name: "dynamic-expr",
+    quota_type: 0,
+    model_ratio: 37.5,
+    completion_ratio: 4,
+    cache_ratio: 0,
+    billing_mode: "tiered_expr",
+    billing_expr: expression,
+    supported_endpoint_types: ["anthropic"],
+    tags: "对话,128K",
+  };
+  const fact = factsFromPricing(row);
+  equal("动态价格不采用旧 model_ratio", fact.ratio, undefined);
+  equal("动态价格成为模型事实", fact.billing, parsed);
+  const usd = pricePerMTokens(fact, { quotaPerUnit: 500000, rate: 1, groupRatio: 1 });
+  equal("USD 输入价", usd.input, 2);
+  equal("USD 输出价", usd.output, 10);
+  equal("USD 缓存读取价", usd.cached, 0.1);
+  equal("表达式换算为 CNY 并应用分组倍率",
+    pricePerMTokens(fact, { quotaPerUnit: 500000, rate: 7.3, groupRatio: 1.5 }),
+    { input: 21.9, output: 109.5, cached: 1.095 });
+  const tokens = pricePerMTokens(fact, { quotaPerUnit: 500000, displayType: "TOKENS", groupRatio: 1 });
+  equal("TOKENS 站点按额度单位显示", tokens, { input: 1_000_000, output: 5_000_000, cached: 50_000 });
+  ok("无法解析的动态表达式不伪装成旧 ratio 价格", factsFromPricing({
+    ...row, billing_expr: 'tier("base", p * 2 + c * 10) ||| request.headers.x == "a"',
+  }).billing === undefined);
+
+  const parts = await world({ dynamicPricing: true });
+  const routes = routesFor(parts);
+  const call = caller(routes);
+  const before = await parts.catalog.refreshPricing().then(() => "ok", (error) => error);
+  ok("未登录时价格表请求失败", before !== "ok");
+  const auth = await call("/api/dshapi/auth", { method: "POST", body: { username: "user", password: "secret" } });
+  equal("登录后目录刷新成功", auth.status, 200);
+  const priceCall = parts.fake.lastCall("/api/pricing");
+  ok("价格表请求使用 bearer access token", /^Bearer /.test(priceCall?.headers.authorization ?? ""));
+  ok("价格表请求没有误用 sk 令牌", !String(priceCall?.headers.authorization ?? "").includes("sk-"));
+  equal("登录后价格可用", parts.catalog.facts("cheap-chat")?.ratio, 0.5);
+  equal("价格表描述带上动态价格", parts.catalog.describe({ id: "dynamic-expr" }).billing, parsed);
+  equal("动态价格不进旧 ratio", parts.catalog.facts("dynamic-expr")?.ratio, undefined);
 }
 
 report();

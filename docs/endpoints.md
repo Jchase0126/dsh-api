@@ -32,7 +32,7 @@ OpenAI 的网关"在控制面上差别很大，而差别正好是这类插件最
 | POST | `/api/token/` | 新建令牌 | 只回 `{success:true}`，**不回 key，也不回 id** |
 | DELETE | `/api/token/:id` | 删令牌 | |
 | GET | `/api/status` | 站点自述 | `quota_per_unit`、`quota_display_type`、`usd_exchange_rate`、`system_name`、`version` |
-| GET | `/api/pricing` | 价格与能力表 | `model_ratio`、`completion_ratio`、`cache_ratio`、`quota_type`、`tags`、`enable_groups`、`group_ratio` |
+| GET | `/api/pricing` | 价格与能力表（需要登录会话的 Bearer 令牌） | `model_ratio`、`completion_ratio`、`cache_ratio`、`quota_type`、`billing_mode`、`billing_expr`、`tags`、`enable_groups`、`group_ratio` |
 | GET | `/api/user/topup/info` | 充值选项 | `amount_options`、`enable_redemption`、`pay_methods` |
 | POST | `/api/user/topup` | 兑换码 | 失败是 `200 + success:false` |
 | GET | `/api/log/self` | 自己的调用日志 | 分页 `p` / `page_size`；`type` 1 充值 2 消费 5 错误 6 退款 |
@@ -58,12 +58,15 @@ OpenAI 的网关"在控制面上差别很大，而差别正好是这类插件最
 | `completion_ratio` | 输出价格 = 输入价 × 该值 |
 | `cache_ratio` | 缓存命中价格 = 输入价 × 该值 |
 | `quota_type` | `0` 按 token，`1` 按次（此时 `model_price` 是每次的价格） |
+| `billing_mode` / `billing_expr` | `tiered_expr` 动态计费：只解析 `tier("…", p × 输入 + c × 输出 + cr × 缓存读取)` 的线性系数，按分组倍率和站点货币规则显示；存在动态表达式时不回退旧的倍率字段 |
 
 ## 如何核对价格
 
 先用实际令牌分组匹配 `group_ratio`，缺少令牌分组才参考账号分组。无法匹配时按基础价展示。缺少可信单价的模型不应报为免费。
 
 按量模型每百万输入的基础价为 `1,000,000 × model_ratio ÷ quota_per_unit`，输出另乘 `completion_ratio`。按次模型用 `model_price`。展示时应用可用的分组倍率和站点货币规则。`TOKENS` 模式保留原始额度单位。历史账单和剩余额度已经过站点结算，不能再乘费率。
+
+动态计费时，`p`、`c`、`cr` 的系数已经是每百万 token 的站点计价币金额；有负系数、非线性项、未知变量、条件或多档表达式时视为无法解析，不显示估算价。实际显示时乘分组倍率；`TOKENS` 模式下再乘 `quota_per_unit`，不使用汇率。
 
 管理接口使用单次超时和会话续期。需要重新授权时请回登录页。令牌创建、删除、兑换等写操作不会在未确认结果时自动重放。
 
