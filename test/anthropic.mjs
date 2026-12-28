@@ -79,6 +79,30 @@ const rejected = await attempt(() => Array.fromAsync(adapter.stream({
 ok("不支持的端点协议报错", rejected.ok === false && rejected.error?.code === "unsupported_protocol");
 equal("没有向服务器发请求", received.length, before);
 
+group("推理传输使用注入的 fetch（代理出口）");
+let proxiedCalls = 0;
+const proxiedAdapter = new NewApiAdapter({
+  ctx: undefined,
+  catalog,
+  apiBase: () => base,
+  apiKeyEnv: () => "DSHAPI_KEY_TEST",
+  fetchImpl: (input, init) => {
+    proxiedCalls += 1;
+    return fetch(input, init);
+  },
+  session: () => ({ epoch: 0, requireApiKey: async () => "sk-test-only" }),
+  timeoutMs: () => 5000,
+  idleTimeoutMs: () => 5000,
+  logger: { info() {}, warn() {} },
+});
+const proxiedChunks = await Array.fromAsync(proxiedAdapter.stream({
+  provider: "newapi",
+  model: "claude-only",
+  messages: [{ role: "user", content: [{ type: "text", text: "hello" }] }],
+}));
+equal("注入的 fetch 被实际调用", proxiedCalls, 1);
+ok("经注入 fetch 的流仍正常结束", proxiedChunks.at(-1)?.type === "finish");
+
 server.closeAllConnections();
 await new Promise((resolve) => server.close(resolve));
 report();
