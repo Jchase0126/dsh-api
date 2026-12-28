@@ -78,6 +78,7 @@ To pin a self-hosted site, merge the following entry into your profile's `cordis
 - id: llm-dshapi
   config:
     apiBase: "https://relay.example.com"
+    proxy: ""
     keyName: "dsh"
     retries: 0
     billableSessionTitles: false
@@ -85,6 +86,6 @@ To pin a self-hosted site, merge the following entry into your profile's `cordis
     autoCheckin: true
 ```
 
-Management calls, including check-in, use `controlTimeoutMs` (12000). The model request and idle limits are `requestTimeoutMs` and `streamIdleTimeoutMs` (300000 each). All values are in milliseconds. `autoCheckin` defaults to true; it can also be triggered manually for each account from the account panel.
+`proxy` accepts a local HTTP(S) proxy URL (for example `http://127.0.0.1:7897`); when empty the plugin reads `HTTP(S)_PROXY` / `ALL_PROXY`, and otherwise connects directly. Management calls, including check-in, use `controlTimeoutMs` (12000). The model request and idle limits are `requestTimeoutMs` and `streamIdleTimeoutMs` (300000 each). All values are in milliseconds. `autoCheckin` defaults to true; it can also be triggered manually for each account from the account panel.
 
 [Security](docs/security.md) · [Endpoints](docs/endpoints.md) · [Development](DEVELOPMENT.md) · [Gateway interface](docs/gateway-plugging.md) · [GPL-3.0-only](LICENSE)

@@ -84,6 +84,7 @@ dsh plugin --profile web add dsh-apis@latest
 - id: llm-dshapi
   config:
     apiBase: "https://relay.example.com"
+    proxy: ""
     keyName: "dsh"
     retries: 0
     billableSessionTitles: false
@@ -91,6 +92,6 @@ dsh plugin --profile web add dsh-apis@latest
     autoCheckin: true
 ```
 
-`controlTimeoutMs` 默认 12000，控制账号、目录、签到等单次请求。`requestTimeoutMs` 与 `streamIdleTimeoutMs` 默认 300000，分别控制模型请求与流式空闲时间。`autoDefaultModel` 为主动启用的自动设置项。`autoCheckin` 默认开启自动签到，也可在账号面板逐个手动签到。更改重试或标题选项前请考虑额外费用。
+`proxy` 可填本机 HTTP(S) 代理地址（例如 `http://127.0.0.1:7897`）；留空时自动读取 `HTTP(S)_PROXY` / `ALL_PROXY` 环境变量，两者都没有则直连。`controlTimeoutMs` 默认 12000，控制账号、目录、签到等单次请求。`requestTimeoutMs` 与 `streamIdleTimeoutMs` 默认 300000，分别控制模型请求与流式空闲时间。`autoDefaultModel` 为主动启用的自动设置项。`autoCheckin` 默认开启自动签到，也可在账号面板逐个手动签到。更改重试或标题选项前请考虑额外费用。
 
 [账户、令牌与隐私](docs/security.md) · [实际使用的接口与计费字段](docs/endpoints.md) · [开发与离线测试](DEVELOPMENT.md) · [接入新的站点实现](docs/gateway-plugging.md) · [GPL-3.0-only](LICENSE)
