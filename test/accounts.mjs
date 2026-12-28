@@ -590,6 +590,36 @@ group("[4] 多账号自动签到：逐账号检查、奖励、错误隔离与节
   equal("再次检查仍只有一次 POST", posts(), 1);
 }
 {
+  // After a successful check-in a later network blip must not hide today's reward behind a
+  // scary "签到失败" line. The real site already recorded the day; the next good GET clears it.
+  const w = await multiWorld();
+  await w.call("/api/dshapi/auth", { method: "POST", body: { username: "alice@example.com", password: "secret" } });
+  let result = await w.call("/api/dshapi/accounts/checkin", { method: "POST", body: {} });
+  ok("首次签到成功", result.body.data.results[0]?.ok === true, JSON.stringify(result.body.data.results));
+  w.alice.fetch = async () => { throw new Error("fetch failed"); };
+  result = await w.call("/api/dshapi/accounts/checkin", { method: "POST", body: {} });
+  equal("网络失败时接口仍返回 200", result.status, 200);
+  const meta = result.body.data.state.accounts.find((entry) => entry.id === DEFAULT_ACCOUNT_ID);
+  equal("已签到状态不被网络错误清掉", meta?.checkinToday, true);
+  equal("奖励保留", meta?.checkinQuota, 12_500_000);
+  ok("错误仍在，供下次成功巡检清除", typeof meta?.checkinError === "string" && meta.checkinError.length > 0, meta?.checkinError);
+}
+{
+  // Disabling auto check-in only affects the timer; manual check-in still works.
+  const w = await multiWorld();
+  w.config.autoCheckin = false;
+  await w.call("/api/dshapi/auth", { method: "POST", body: { username: "alice@example.com", password: "secret" } });
+  let result = await w.call("/api/dshapi/status");
+  equal("状态显示自动签到已关闭", result.body.data.autoCheckin, false);
+  let run = await w.checkin.run({ manual: false });
+  equal("关闭后自动签到被跳过", run.reason, "disabled");
+  equal("关闭后没有签到请求", w.alice.callCount("/api/user/checkin"), 0);
+  result = await w.call("/api/dshapi/accounts/checkin", { method: "POST", body: {} });
+  equal("关闭自动签到后仍可手动签到", result.status, 200);
+  ok("手动签到拿到奖励", result.body.data.results[0]?.ok === true && result.body.data.results[0]?.skipped === false, JSON.stringify(result.body.data.results));
+  equal("手动签到 POST 一次", w.alice.calls.filter((entry) => entry.path === "/api/user/checkin" && entry.method === "POST").length, 1);
+}
+{
   // Disabling auto check-in only affects the timer; manual check-in still works.
   const w = await multiWorld();
   w.config.autoCheckin = false;
