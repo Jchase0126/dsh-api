@@ -4,6 +4,7 @@
 
 ## 未发布
 
+- 兼容 DeepSeek Harness 0.4.0-rc.1：宿主库下的完整回归测试通过，插件可在 0.4.0-rc.1 重新加载并注册 provider；兼容范围扩展为 `>=0.2.2-rc.1 <0.3.0 || >=0.4.0-rc.1 <0.5.0`，同时保留对旧版 DSH 的支持。
 - 模型价格支持 New API 的 `billing_mode="tiered_expr"` 动态计费：`/api/pricing` 改用当前登录会话读取；解析仅含 `p`/`c`/`cr` 线性系数的 `tier(...)` 表达式，按站点币种与分组倍率显示输入、输出和缓存读取价，无法解析时保持未标价而不回退旧 `model_ratio`。新增 `parseBillingExpression` 与回归测试，页面对缓存读价单独显示。
 - 新增多账号自动签到：默认开启 `autoCheckin`，本机启动后和巡检时逐个账号读取 New API `/api/user/checkin` 状态，仅在站点已启用且今日未签到时提交一次签到；自动巡检每 30 分钟最多一次，手动「立即签到」不受该限制。账号行显示今日状态、最近奖励、次数与错误；单账号失败不影响其他账号。签到只访问控制接口，不发送推理请求；站点要求 Turnstile 等人工校验时只记录失败，不绕过。新增 `test/accounts.mjs` 的自动签到测试及假站点签到接口。
 - 模型调用新增 Anthropic Messages 协议支持：模型目录保留只声明 `anthropic` 端点的模型，并按每款模型的 `supported_endpoint_types` 自动选择 OpenAI `/v1/chat/completions` 或 Anthropic `/v1/messages` 传输（两者都有时优先 OpenAI 兼容）；新增 `@dsh-ai-providers/anthropic` 依赖、按协议的模型路由与 `test/anthropic.mjs` 的回环服务器回归测试。未知或仅支持其他协议（如 Gemini 原生）的模型会在发请求前明确报错。

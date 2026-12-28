@@ -114,7 +114,7 @@ async function edit(relative, pattern, replacement, what, optional = false) {
   manifest.repository = { type: "git", url: `git+https://github.com/${repo}.git` };
   manifest.homepage = `https://github.com/${repo}#readme`;
   manifest.bugs = { url: `https://github.com/${repo}/issues` };
-  manifest.engines = { ...manifest.engines, dsh: manifest.dsh?.compatibility?.dsh ?? ">=0.2.2-rc.1 <0.3.0" };
+  manifest.engines = { ...manifest.engines, dsh: manifest.dsh?.compatibility?.dsh ?? ">=0.2.2-rc.1 <0.3.0 || >=0.4.0-rc.1 <0.5.0" };
   manifest.keywords = [...new Set([name, ...(manifest.keywords ?? [])])];
   await writeFile(path, `${JSON.stringify(manifest, null, 2)}\n`);
   log.push(`package.json：name=${name} version=${version} engines.dsh=${manifest.engines.dsh}`);
