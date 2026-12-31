@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "AI 网关 · dsh-api",
-    "description": "连接你选择的 New API 站点（支持可选公共站或自建站点）：登录站点账号后可管理 API 令牌、同步站点列出的模型目录与参考单价，并在同一控制台查看额度、用量、充值入口与连接自检。",
+    "title": "anyroutivity",
+    "description": "anyroutivity —— 连接你选择的 New API 站点（支持可选公共站或自建站点）：登录站点账号后可管理 API 令牌、同步站点列出的模型目录与参考单价，并在同一控制台查看额度、用量、充值入口与连接自检。",
     "detail": "docs/DETAIL.md"
   }
 }

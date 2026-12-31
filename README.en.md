@@ -10,7 +10,7 @@ Connect a **New API** account to DeepSeek Harness. Use the author's optional [SV
 dsh plugin --profile web add dsh-apis@latest
 ```
 
-Replace `web` with your active profile. Restart its DSH process after installing or upgrading, then open **Settings → AI 网关**. Check the version under diagnostics. This guide covers 0.3.29 and later.
+Replace `web` with your active profile. Restart its DSH process after installing or upgrading, then open **Settings → anyroutivity**. Check the version under diagnostics. This guide covers 0.3.29 and later.
 
 Run `dsh plugin --profile web list dsh-apis dsh-sub2api --depth 0` on an existing profile to check the installed versions. If the panel shows a different version, check which device, profile and running DSH process you are connected to.
 
@@ -35,7 +35,7 @@ This example uses a simulated site. Models, pricing and balances vary.
 
 ## Multiple accounts
 
-Starting with 0.4.0, open **Settings → AI 网关 → 账号 → 多账号管理** to keep several site accounts signed in at once without signing out each time.
+Starting with 0.4.0, open **Settings → anyroutivity → 账号 → 多账号管理** to keep several site accounts signed in at once without signing out each time.
 
 - **Add account**: enter another account's username and password. The plugin signs in and prepares its token in an isolated credential slot, then switches to it without overwriting existing accounts. Passwords are not saved.
 - **Add with LinuxDo**: choose **用 LinuxDo 添加账号** after opening **添加账号**. Block `*://anyrouter.top/api/oauth/linuxdo*` in browser DevTools as described above, authorize, then paste the callback URL from the address bar. The new account is provisioned in its own credential slot. If it reports a `state` mismatch, the site's page already consumed that callback; start the authorization again.

@@ -1,4 +1,4 @@
-# AI 网关 · dsh-apis
+# anyroutivity
 
 中文 · [English](README.en.md) · [版本记录](CHANGELOG.md) · [问题反馈](https://github.com/pscly/dsh-api/issues)
 
@@ -10,7 +10,7 @@
 dsh plugin --profile web add dsh-apis@latest
 ```
 
-将 `web` 换成日常使用的 profile。安装或升级后，**重启这个 profile 的 DSH 进程**，再进 **设置 → AI 网关**。在诊断页核对版本。这里的说明适用于 0.3.29 起的版本。
+将 `web` 换成日常使用的 profile。安装或升级后，**重启这个 profile 的 DSH 进程**，再进 **设置 → anyroutivity**。在诊断页核对版本。这里的说明适用于 0.3.29 起的版本。
 
 在已有的 profile 上运行 `dsh plugin --profile web list dsh-apis dsh-sub2api --depth 0`，可核对这两个包的本地版本。面板与命令显示的版本不一致时，请检查是否连到了另一台设备、另一个 profile，或仍在运行的旧进程。
 
@@ -35,7 +35,7 @@ dsh plugin --profile web add dsh-apis@latest
 
 ## 多账号管理
 
-从 0.4.0 起，可以在 **设置 → AI 网关 → 账号 → 多账号管理** 同时保留多个站点账号，不必每次退出再登录。
+从 0.4.0 起，可以在 **设置 → anyroutivity → 账号 → 多账号管理** 同时保留多个站点账号，不必每次退出再登录。
 
 - **添加账号**：输入另一个账号的用户名和密码。插件在独立的凭据槽里完成登录与令牌准备，成功后切换过去，已有账号的登录态不会被覆盖。密码不保存。
 - **用 LinuxDo 添加账号**：点**添加账号**后选择**用 LinuxDo 添加账号**；先按上一节在浏览器屏蔽 `*://anyrouter.top/api/oauth/linuxdo*`，授权完成后粘回地址栏的回调链接，新账号会登录在独立的凭据槽里。若提示 `state` 不匹配，说明官方页面已消费该链接，请重新发起授权。
@@ -66,7 +66,7 @@ dsh plugin --profile web add dsh-apis@latest
 
 | 情况 | 下一步 |
 |---|---|
-| 找不到 AI 网关 | 核对包名、profile 和进程版本。使用上面的 `dsh plugin` 命令，完全重启 DSH |
+| 找不到 anyroutivity | 核对包名、profile 和进程版本。使用上面的 `dsh plugin` 命令，完全重启 DSH |
 | 登录页要求额外验证 | 保留账号安全设置。插件当前只能完成支持的账号密码流程，请在站点核对验证要求 |
 | LinuxDo 授权打不开、回跳太快或显示 state 不匹配 | 官方回调页会自动消耗一次性 `state`。在**接收回调的同一标签页**按 F12 →「网络 / Network」→ 新版「请求条件 / Request conditions」（旧版「请求屏蔽 / Request blocking」），添加并启用带协议的规则 `*://anyrouter.top/api/oauth/linuxdo*`。回到插件点**复制授权链接**，粘贴到该标签页地址栏完成登录（不要让插件另开一个标签页）；回调页报错也没关系，复制地址栏的完整 `.../oauth/linuxdo?code=…&state=…` 链接粘回插件，完成后删除这条规则。若授权后仍直接进入 dashboard，说明规则没有在这个标签页生效。链接约 10 分钟内有效且只能使用一次；已提示 state 不匹配时请重新发起授权。 |
 | 登录成功，模型为空或 401 | 检查余额、令牌状态、分组和站点上游权限。目录同步成功只说明能列出模型 |

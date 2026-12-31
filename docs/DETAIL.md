@@ -1,4 +1,4 @@
-# AI 网关 · dsh-apis
+# anyroutivity
 
 在 DSH 里使用 New API 账号。可选作者运营的 SVP AI，也可填入自己的 New API 根地址。站点需支持访问令牌、刷新 Cookie 和令牌管理。单独提供 `/v1` 的接口无法用于登录。
 
@@ -6,7 +6,7 @@
 dsh plugin --profile web add dsh-apis@latest
 ```
 
-1. 换成实际使用的 profile，安装后重启 DSH，进入 **设置 → AI 网关**。
+1. 换成实际使用的 profile，安装后重启 DSH，进入 **设置 → anyroutivity**。
 2. 核对站点后登录。没有账号时先在站点完成注册。插件会复用或创建名为 `dsh` 的令牌。
 3. 查看额度、模型和参考单价，按需使用兑换码或前往站点钱包。请核对收款方与账号。
 4. 在对话选择器的 `newapi` 分组里选模型。设为默认需要单独确认。
