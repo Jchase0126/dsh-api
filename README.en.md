@@ -70,7 +70,7 @@ Automatic probes were removed in 0.3.25. Upgrade **every** device and restart ol
 
 ## Deployment
 
-The package declares Node `>=22` and DSH `>=0.2.2-rc.1 <0.3.0 || >=0.4.0-rc.1 <0.5.0`. The DSH version you install can require newer Node. Web profiles were checked on 0.2.2-rc.1, 0.2.2-rc.5, 0.2.3-alpha.4, 0.3.0-rc.1 and 0.3.0-rc.3. The regression suite also passes with the 0.4.0-rc.1 host libraries, and the plugin reloads and registers its provider on 0.4.0-rc.1. The site must support New API access tokens, refresh cookies and token management. Inference supports OpenAI-compatible `/v1/chat/completions` and Anthropic `/v1/messages`, selected per model from `supported_endpoint_types`; models exposing only other protocols (such as native Gemini) are hidden. A legacy cookie-only login or an inference-only endpoint is still insufficient.
+The package declares Node `>=22` and DSH `>=0.2.2-rc.1 <0.3.0 || >=0.4.0-rc.1 <0.5.0`. The DSH version you install can require newer Node. Web profiles were checked on 0.2.2-rc.1, 0.2.2-rc.5, 0.2.3-alpha.4, 0.3.0-rc.1 and 0.3.0-rc.3. The regression suite also passes with the 0.4.0-rc.1 and 0.4.0-rc.2 host libraries, and the plugin reloads and registers its provider on both releases. The site must support New API access tokens, refresh cookies and token management. Inference supports OpenAI-compatible `/v1/chat/completions` and Anthropic `/v1/messages`, selected per model from `supported_endpoint_types`; models exposing only other protocols (such as native Gemini) are hidden. A legacy cookie-only login or an inference-only endpoint is still insufficient.
 
 To pin a self-hosted site, merge the following entry into your profile's `cordis.patch.yml`. Keep secrets out of this file.
 

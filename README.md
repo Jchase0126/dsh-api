@@ -76,7 +76,7 @@ dsh plugin --profile web add dsh-apis@latest
 
 ## 兼容与配置
 
-- 插件要求 Node `>=22`、DSH `>=0.2.2-rc.1 <0.3.0 || >=0.4.0-rc.1 <0.5.0`。同时满足所装 DSH 自身的 Node 要求。已在 0.2.2-rc.1、0.2.2-rc.5、0.2.3-alpha.4、0.3.0-rc.1、0.3.0-rc.3 的 Web profile 验证安装与首问；在 0.4.0-rc.1 的宿主库下跑通回归测试，并确认插件可重新加载和注册 provider。
+- 插件要求 Node `>=22`、DSH `>=0.2.2-rc.1 <0.3.0 || >=0.4.0-rc.1 <0.5.0`。同时满足所装 DSH 自身的 Node 要求。已在 0.2.2-rc.1、0.2.2-rc.5、0.2.3-alpha.4、0.3.0-rc.1、0.3.0-rc.3 的 Web profile 验证安装与首问；在 0.4.0-rc.1、0.4.0-rc.2 的宿主库下跑通回归测试，并确认插件可重新加载和注册 provider。
 - 需要支持访问令牌和刷新 Cookie 的 New API，且允许管理令牌。模型调用支持 OpenAI 兼容的 `/v1/chat/completions` 与 Anthropic 的 `/v1/messages`，按模型支持情况自动选择；只提供其他推理协议（如 Gemini 原生）的模型会从选择器隐藏。只有旧版 Cookie 登录或仅有推理接口的站点无法直接接入。
 - 自建站可在面板设置，或将下列条目合并进目标 profile 的 `cordis.patch.yml`。指定 `apiBase` 后面板不会覆盖它。不要把密钥写入补丁。
 
