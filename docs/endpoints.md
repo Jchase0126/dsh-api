@@ -32,6 +32,7 @@ OpenAI 的网关"在控制面上差别很大，而差别正好是这类插件最
 | POST | `/api/token/` | 新建令牌 | 只回 `{success:true}`，**不回 key，也不回 id** |
 | DELETE | `/api/token/:id` | 删令牌 | |
 | GET | `/api/status` | 站点自述 | `quota_per_unit`、`quota_display_type`、`usd_exchange_rate`、`system_name`、`version` |
+| GET | `/api/perf-metrics/summary` | 模型真实调用状态（需要登录会话的 Bearer 令牌） | `models[].model_name`、`success_rate`、`avg_latency_ms`、`avg_tps`、`recent_success_series`；只读聚合，不触发推理 |
 | GET | `/api/pricing` | 价格与能力表（需要登录会话的 Bearer 令牌） | `model_ratio`、`completion_ratio`、`cache_ratio`、`quota_type`、`billing_mode`、`billing_expr`、`tags`、`enable_groups`、`group_ratio` |
 | GET | `/api/user/topup/info` | 充值选项 | `amount_options`、`enable_redemption`、`pay_methods` |
 | POST | `/api/user/topup` | 兑换码 | 失败是 `200 + success:false` |

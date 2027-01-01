@@ -22,7 +22,8 @@
 |---|---|---|
 | `logout(session, signal?)` | `void` | 只清本地，不在站点侧撤销 |
 | `siteStatus(signal?)` | `SiteStatus` | 币种、额度换算用默认值 |
-| `pricing(signal?)` | `PricingEnvelope` | 模型没有价格、没有上下文标签 |
+| `pricing(session, signal?)` | `PricingEnvelope` | 模型没有价格、没有上下文标签 |
+| `performanceMetrics(session, signal?)` | `PerformanceEnvelope` | 模型页显示「暂无统计」，不会退回推理探测 |
 | `groups(session, signal?)` | `Record<string, {desc, ratio}>` | 分组选择器只显示「默认」 |
 | `userModels(session, signal?)` | `string[]` | 用 `/v1/models` 的结果 |
 | `topupInfo(session, signal?)` | `TopupInfo` | 面板不显示充值区 |

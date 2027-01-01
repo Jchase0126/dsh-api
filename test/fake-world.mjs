@@ -41,6 +41,8 @@ export class FakeGateway {
    * @param {number} [options.quota]
    * @param {boolean} [options.pricingDisabled] make `/api/pricing` 404
    * @param {boolean} [options.dynamicPricing] add one `tiered_expr` row to `/api/pricing`
+   * @param {boolean} [options.performanceMetricsDisabled] make the real-traffic metrics endpoint 404
+   * @param {object} [options.performanceMetricsPayload] custom metrics response
    * @param {boolean} [options.requireOrigin] reject a refresh without the site's own Origin
    * @param {number} [options.accessTokenTtlMs] set short to force a refresh
    */
@@ -52,6 +54,8 @@ export class FakeGateway {
     this.requestCount = 7;
     this.pricingDisabled = options.pricingDisabled === true;
     this.dynamicPricing = options.dynamicPricing === true;
+    this.performanceMetricsDisabled = options.performanceMetricsDisabled === true;
+    this.performanceMetricsPayload = options.performanceMetricsPayload;
     /** When set, a created token's name is rewritten server-side (a real build trims/limits it). */
     this.rewriteTokenName = options.rewriteTokenName;
     this.requireOrigin = options.requireOrigin !== false;
@@ -193,6 +197,10 @@ export class FakeGateway {
     const authorized = this._checkBearer(bearer);
     if (authorized !== undefined) return authorized;
 
+    if (url.pathname === "/api/perf-metrics/summary") {
+      if (this.performanceMetricsDisabled) return this._json({ success: false, message: "not found" }, 404);
+      return this._json(this._performanceMetrics());
+    }
     if (url.pathname === "/api/pricing") {
       if (this.pricingDisabled) return this._json({ success: false, message: "not found" }, 404);
       return this._json(this._pricing());
@@ -462,6 +470,30 @@ export class FakeGateway {
       role: 1,
       status: 1,
       aff_code: "AFF123",
+    };
+  }
+
+  _performanceMetrics() {
+    if (this.performanceMetricsPayload !== undefined) return this.performanceMetricsPayload;
+    const end = Math.floor(Date.now() / 1000);
+    return {
+      success: true,
+      data: {
+        window_start: end - 24 * 3600,
+        window_end: end,
+        summary: { success_rate: 97.2, avg_latency_ms: 730, avg_tps: 42.5 },
+        models: MODELS.map((model, index) => ({
+          model_name: model.id,
+          success_rate: index === 2 ? 62.5 : 100,
+          avg_latency_ms: 500 + index * 20,
+          avg_tps: 30 + index,
+          avg_ttft_ms: 100 + index,
+          recent_success_series: Array.from({ length: 24 }, (_, hour) => ({
+            ts: end - (23 - hour) * 3600,
+            success_rate: hour < 3 ? null : index === 2 && hour > 18 ? 55 : 100,
+          })),
+        })),
+      },
     };
   }
 

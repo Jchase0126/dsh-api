@@ -23,6 +23,7 @@ import { GatewayError, explainGatewayMessage, findSetCookie, isMaskedKey, maskSe
 import { buildFactTable, factsFromPricing, formatQuota, moneyFromStatus, parseBillingExpression, parseContextTag, pricePerMTokens } from "../lib/pricing.js";
 import { pickToken, assertUsableKey } from "../lib/provision.js";
 import { resolveConfig } from "../lib/config.js";
+import { modelStatusResults } from "../lib/model-status.js";
 
 const home = await tempHome();
 let sequence = 0;
@@ -117,7 +118,7 @@ function routesFor(worldParts, overrides = {}) {
     },
     announceCatalog: overrides.announceCatalog,
     siteStore: overrides.siteStore,
-    probeModels: overrides.probeModels,
+    readModelStatus: overrides.readModelStatus,
     recentStreams: () => [],
     logger: { info() {}, warn() {} },
     version: "test",
@@ -1546,31 +1547,33 @@ group("[59] 动态计费表达式与登录后的价格表");
   equal("动态价格不进旧 ratio", parts.catalog.facts("dynamic-expr")?.ratio, undefined);
 }
 
-group("[60] 模型状态检测只由明确点击触发");
+group("[60] 模型状态读取站点真实调用统计且从不推理");
 {
   const parts = await world();
-  let probes = 0;
-  const routes = routesFor(parts, { probeModels: async () => {
-    probes += 1;
-    return [{ id: "cheap-chat", protocol: "openai", ok: true, ms: 12 }];
+  const routes = routesFor(parts, { readModelStatus: async () => {
+    const payload = await parts.session.control((stored, signal) => parts.gateway.performanceMetrics(stored, signal));
+    return { ...modelStatusResults(payload, parts.catalog.snapshot().models), checkedAt: Date.now() };
   } });
   const call = caller(routes);
   const auth = await call("/api/dshapi/auth", { method: "POST", body: { username: "user", password: "secret" } });
   equal("登录成功", auth.status, 200);
   await call("/api/dshapi/status");
-  equal("轮询状态不会发推理请求", probes, 0);
+  equal("轮询状态不会读取性能统计", parts.fake.callCount("/api/perf-metrics/summary"), 0);
   const result = await call("/api/dshapi/models/status", {
     method: "POST", body: { expectedBase: SITE, expectedUserId: auth.body.data.state.userId },
   });
-  equal("手动检测成功", result.status, 200);
-  equal("手动检测确实执行", probes, 1);
-  equal("返回逐模型结果", result.body.data.results[0].id, "cheap-chat");
+  equal("读取模型状态成功", result.status, 200);
+  equal("返回目录内逐模型统计", result.body.data.results[0].id, "cheap-chat");
+  equal("返回真实成功率", result.body.data.results[0].successRate, 100);
   ok("返回检测时间", result.body.data.checkedAt > 0);
+  equal("只访问统计接口", parts.fake.callCount("/api/perf-metrics/summary"), 1);
+  equal("没有发送任何推理请求", parts.fake.callCount("/v1/chat/completions"), 0);
+  equal("性能请求用会话 bearer", /^Bearer /.test(parts.fake.lastCall("/api/perf-metrics/summary").headers.authorization), true);
   const stale = await call("/api/dshapi/models/status", {
     method: "POST", body: { expectedBase: "https://other.example" },
   });
-  equal("旧站点视图不能偷偷检测", stale.status, 409);
-  equal("旧视图没有新增请求", probes, 1);
+  equal("旧站点视图不能偷偷读取", stale.status, 409);
+  equal("旧视图没有新增统计请求", parts.fake.callCount("/api/perf-metrics/summary"), 1);
 }
 
 report();

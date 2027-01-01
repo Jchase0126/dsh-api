@@ -51,7 +51,7 @@ Display metadata lives in `dshapi-accounts.json` for the profile (a profile suff
 
 Sign-in, synchronisation and diagnostics read management endpoints or the model list. They send no inference probes. By default this provider handles DSH session titles locally and does not retry disconnected chat requests. A server can still charge for an interrupted request. Check usage before resending.
 
-The Models page's **检测模型状态** button is the exception: it sends one short request per supported model only after you click it, so it may incur a small charge. It never runs automatically and uses the configured proxy.
+The Models page's **模型状态** panel reads `/api/perf-metrics/summary`: success rate, latency, TPS and the last 24 hours of success samples aggregated from real site traffic. It sends no test conversations, incurs no inference charges and is read automatically when the panel opens.
 
 Actual conversations, follow-up model calls after tools and host compaction can incur separate charges. Enabling `billableSessionTitles` or automatic retries can add requests. Model prices are estimates that may include a token or account group ratio. For `billing_mode="tiered_expr"`, the plugin parses only linear `tier(...)` expressions over input, output and cached-read coefficients, then applies the site's group and currency rules. It does not fall back to legacy ratio fields when an expression cannot be parsed. `/api/pricing` is read with the signed-in session. A base price alone cannot predict the final debit. The site's usage log can include other clients and can lag behind the balance.
 

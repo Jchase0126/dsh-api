@@ -159,8 +159,9 @@ group("[5] 已登录时首屏显示钱与模型");
   ok("显示价格", result.html.includes("¥14.60"));
   ok("显示上下文标签", result.html.includes("1M 上下文") && result.html.includes("上下文窗口"));
   ok("显示窗口来源", result.html.includes("站点标签"));
-  ok("模型页恢复手动状态检测", result.html.includes("模型状态检测") && result.html.includes("检测模型状态"));
-  ok("状态检测明确可能产生费用", result.html.includes("可能产生少量费用"));
+  ok("模型页显示站点同源模型状态", result.html.includes("模型状态") && result.html.includes("读取模型状态"));
+  ok("状态读取明确不产生推理费用", result.html.includes("不发送测试对话") && result.html.includes("不会产生推理费用"));
+  ok("不再出现付费探测说明", !result.html.includes("可能产生少量费用"));
 }
 
 group("[6] 无障碍约定");
