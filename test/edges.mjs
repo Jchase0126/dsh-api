@@ -117,6 +117,7 @@ function routesFor(worldParts, overrides = {}) {
     },
     announceCatalog: overrides.announceCatalog,
     siteStore: overrides.siteStore,
+    probeModels: overrides.probeModels,
     recentStreams: () => [],
     logger: { info() {}, warn() {} },
     version: "test",
@@ -996,15 +997,12 @@ group("[17] 面板的每个写请求都要带 JSON 头（否则会被自家门�
   equal("没有裸 POST 调用", bodyless.length, 0, bodyless.join(" / "));
 }
 
-group("[18] 找回密码卡片自带账号输入框（登录表单此时已隐藏）");
+group("[18] 登录页不再依赖已移除的重置流程");
 {
   const { readFile } = await import("node:fs/promises");
   const client = await readFile(new URL("../lib/client.js", import.meta.url), "utf8");
-  // 0.3.6 之前找回视图把登录表单顶掉、却让提示去「上面」填账号——上面已经没有东西了。
-  // The reset endpoint only accepts an address — a username answers `success: true` and mails
-  // nothing — so this field must not be labelled 用户名或邮箱 like the sign-in one above it.
-  ok("找回卡片里有邮箱字段", /reset\.step === "email"[\s\S]{0,900}label: "账号绑定的邮箱"/.test(client));
-  ok("登录表单在找回时隐藏", /reset === null\s*\n\s*\? h\("div", null,\s*\n\s*h\(TextField, \{\s*\n\s*label: "用户名或邮箱"/.test(client));
+  ok("无悬空重置状态引用", !/reset === null|reset !== null|openReset|setReset/.test(client));
+  ok("保留登录提交", client.includes("await onAuth({ username: username.trim(), password })"));
 }
 
 
@@ -1546,6 +1544,33 @@ group("[59] 动态计费表达式与登录后的价格表");
   equal("登录后价格可用", parts.catalog.facts("cheap-chat")?.ratio, 0.5);
   equal("价格表描述带上动态价格", parts.catalog.describe({ id: "dynamic-expr" }).billing, parsed);
   equal("动态价格不进旧 ratio", parts.catalog.facts("dynamic-expr")?.ratio, undefined);
+}
+
+group("[60] 模型状态检测只由明确点击触发");
+{
+  const parts = await world();
+  let probes = 0;
+  const routes = routesFor(parts, { probeModels: async () => {
+    probes += 1;
+    return [{ id: "cheap-chat", protocol: "openai", ok: true, ms: 12 }];
+  } });
+  const call = caller(routes);
+  const auth = await call("/api/dshapi/auth", { method: "POST", body: { username: "user", password: "secret" } });
+  equal("登录成功", auth.status, 200);
+  await call("/api/dshapi/status");
+  equal("轮询状态不会发推理请求", probes, 0);
+  const result = await call("/api/dshapi/models/status", {
+    method: "POST", body: { expectedBase: SITE, expectedUserId: auth.body.data.state.userId },
+  });
+  equal("手动检测成功", result.status, 200);
+  equal("手动检测确实执行", probes, 1);
+  equal("返回逐模型结果", result.body.data.results[0].id, "cheap-chat");
+  ok("返回检测时间", result.body.data.checkedAt > 0);
+  const stale = await call("/api/dshapi/models/status", {
+    method: "POST", body: { expectedBase: "https://other.example" },
+  });
+  equal("旧站点视图不能偷偷检测", stale.status, 409);
+  equal("旧视图没有新增请求", probes, 1);
 }
 
 report();

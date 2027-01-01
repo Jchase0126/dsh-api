@@ -14,6 +14,8 @@ const FILES = [
   "anthropic.mjs",
   "waf.mjs",
   "accounts.mjs",
+  "checkin-calendar.mjs",
+  "model-status.mjs",
   "client-load.mjs",
 ];
 

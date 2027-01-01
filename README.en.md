@@ -42,6 +42,7 @@ Starting with 0.4.0, open **Settings → anyroutivity → 账号 → 多账号�
 - **Switch account**: quota, usage, diagnostics and the model catalogue follow the current account. Models from the previous account are removed from the picker and the active catalogue is reloaded.
 - **Sync balances**: refresh the balance and usage summary for every listed account one at a time. No inference probes are sent. A failed account shows its own error.
 - **Automatic check-in**: after local startup and during each sweep, the plugin checks every stored account and sends a check-in only when the site enables check-in and today's check-in is still available. Automatic sweeps are enabled by default and run at most once every 30 minutes; the manual **立即签到** button bypasses that interval. Each account row shows today's status, the latest reward and any error. Check-in calls only the site's control API and sends no inference requests. If a site requires human verification such as Turnstile, the plugin does not bypass it and records the failure. Set `autoCheckin: false` in configuration to disable automatic check-in.
+- **Check-in calendar**: the Account page shows today's status, total check-ins and rewards, plus the selected month's rewards. Blue dots mark checked-in days; browse previous months and hover or focus a date to see its reward.
 - **Remove / sign out**: only the selected account and the credentials the plugin stored for it are removed. Signing out of the active account selects the next account if one remains. Changing sites still clears all account sessions, the catalogue and model overrides for this profile.
 
 Display metadata lives in `dshapi-accounts.json` for the profile (a profile suffix is added for non-default profiles). It holds only usernames, site metadata, balance summaries and check-in results; access tokens, refresh cookies and API keys remain in the DSH credential service with a separate reference and panel file per account.
@@ -49,6 +50,8 @@ Display metadata lives in `dshapi-accounts.json` for the profile (a profile suff
 ## Charges and records
 
 Sign-in, synchronisation and diagnostics read management endpoints or the model list. They send no inference probes. By default this provider handles DSH session titles locally and does not retry disconnected chat requests. A server can still charge for an interrupted request. Check usage before resending.
+
+The Models page's **检测模型状态** button is the exception: it sends one short request per supported model only after you click it, so it may incur a small charge. It never runs automatically and uses the configured proxy.
 
 Actual conversations, follow-up model calls after tools and host compaction can incur separate charges. Enabling `billableSessionTitles` or automatic retries can add requests. Model prices are estimates that may include a token or account group ratio. For `billing_mode="tiered_expr"`, the plugin parses only linear `tier(...)` expressions over input, output and cached-read coefficients, then applies the site's group and currency rules. It does not fall back to legacy ratio fields when an expression cannot be parsed. `/api/pricing` is read with the signed-in session. A base price alone cannot predict the final debit. The site's usage log can include other clients and can lag behind the balance.
 

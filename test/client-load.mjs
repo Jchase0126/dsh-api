@@ -87,7 +87,7 @@ group("[1] 模块契约");
   equal("只要了 react", asked, ["react"]);
   ok("导出 apply", typeof exported.apply === "function");
   ok("声明 slots 注入", Array.isArray(exported.inject) && exported.inject.includes("slots"));
-  for (const name of ["Section", "ModelsTab", "AccountTab", "UsageTab", "RechargeTab", "DiagnoseTab", "FeedbackTab", "HeroSummary", "SignInView", "BalanceBadge", "LoginNudge", "SidebarCard"]) {
+  for (const name of ["Section", "ModelsTab", "AccountTab", "UsageTab", "RechargeTab", "DiagnoseTab", "HeroSummary", "SignInView", "BalanceBadge", "LoginNudge", "SidebarCard"]) {
     ok(`导出 ${name}`, typeof exported[name] === "function", typeof exported[name]);
   }
 }
@@ -95,7 +95,7 @@ group("[1] 模块契约");
 group("[2] 每个标签页都能渲染");
 {
   const fixtures = { usage: USAGE, topup: TOPUP, diagnose: DIAGNOSE };
-  for (const tab of ["models", "account", "usage", "recharge", "diagnose", "feedback"]) {
+  for (const tab of ["models", "account", "usage", "diagnose"]) {
     const storage = new Map([["dsh-api:tab", tab]]);
     const { exported } = loadClient({ storage });
     exported.statusStore.state = STATUS;
@@ -104,6 +104,8 @@ group("[2] 每个标签页都能渲染");
     ok(`${tab} 渲染成功`, result.ok, result.error);
     if (result.ok) {
       ok(`${tab} 不是空白`, result.html.length > 400, `${result.html.length} 字节`);
+      ok(`${tab} 无隐藏页签`, !/dshapi-tab-(feedback|recharge)/.test(result.html));
+      if (tab === "account") ok("账号页已挂载签到日历", result.html.includes("签到日历"));
     }
   }
 }
@@ -157,6 +159,8 @@ group("[5] 已登录时首屏显示钱与模型");
   ok("显示价格", result.html.includes("¥14.60"));
   ok("显示上下文标签", result.html.includes("1M 上下文") && result.html.includes("上下文窗口"));
   ok("显示窗口来源", result.html.includes("站点标签"));
+  ok("模型页恢复手动状态检测", result.html.includes("模型状态检测") && result.html.includes("检测模型状态"));
+  ok("状态检测明确可能产生费用", result.html.includes("可能产生少量费用"));
 }
 
 group("[6] 无障碍约定");
@@ -210,7 +214,7 @@ group("[8] 没有槽位的主机也能活着");
   ok("apply 不抛", !threw);
 }
 
-group("[8b] 登录卡片里有找回密码的入口");
+group("[8b] 登录卡片保留密码登录，不显示重置");
 {
   const { exported } = loadClient();
   exported.statusStore.state = {
@@ -218,9 +222,8 @@ group("[8b] 登录卡片里有找回密码的入口");
     money: { symbol: "¥", quotaPerUnit: 500000, rate: 1 }, models: { all: [], models: [] },
   };
   const html = render(React.createElement(exported.SignInView, { state: exported.statusStore.state, error: "", onAuth: async () => {} })).html;
-  ok("有「忘记密码？」入口", html.includes("忘记密码"), html.slice(0, 120));
-  ok("入口是按钮不是链接", /<button[^>]*>[^<]*忘记密码/.test(html), "按钮才能打开面板内的流程");
-  ok("没有把用户先打发去站点", !html.includes("去站点重置") || html.includes("忘记密码"));
+  ok("保留账号和密码输入框", html.includes("用户名或邮箱") && html.includes('type="password"'));
+  ok("隐藏密码重置", !/忘记密码|找回密码|站点重置/.test(html));
 }
 
 group("[9] 计费读不到时不吓人");
@@ -267,12 +270,12 @@ group("[11] 记住的标签页");
 {
   const storage = new Map([["dsh-api:tab", "recharge"]]);
   const { exported } = loadClient({ storage });
-  equal("读回记住的标签", exported.__sections.readActiveTab(), "recharge");
+  equal("已隐藏的旧标签回到模型", exported.__sections.readActiveTab(), "models");
   exported.__sections.writeActiveTab("usage");
   equal("写回", storage.get("dsh-api:tab"), "usage");
   const bad = new Map([["dsh-api:tab", "nope"]]);
   equal("非法值回到默认", loadClient({ storage: bad }).exported.__sections.readActiveTab(), "models");
-  equal("有效标签清单", exported.__sections.VALID_TABS, ["models", "account", "usage", "recharge", "diagnose", "feedback"]);
+  equal("有效标签清单", exported.__sections.VALID_TABS, ["models", "account", "usage", "diagnose"]);
 }
 
 
